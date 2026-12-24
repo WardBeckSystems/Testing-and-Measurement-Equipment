@@ -16,6 +16,7 @@ mod drivers;
 mod transport;
 mod groups;
 mod hardware;
+mod serial;
 mod instruments;
 mod stacks;
 

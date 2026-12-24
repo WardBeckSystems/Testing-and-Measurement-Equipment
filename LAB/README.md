@@ -24,3 +24,5 @@ Each instrument gets its own bucket. Queries only (ending in `?`): nothing chang
 `NAB` groups (queries chained in one message, `GRAB` the biggest) come from the public repositories
 [APK.plugin.instruments.VISA](https://github.com/LikeDotAudio/APK.plugin.instruments.VISA), which `install.sh` fetches into
 `~/.config/test-equipment-host/visa`. Self-test and calibration commands are never sent.
+
+Serial meters (34401A): `SCAN` sends `SYST:REM`, `*IDN?`, `SYST:LOC` at 9600 7E2, then 8N2, to every USB serial port.

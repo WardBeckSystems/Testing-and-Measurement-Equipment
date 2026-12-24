@@ -56,6 +56,7 @@ pub fn scan() {
     thread::spawn(|| {
         let mut found = on_network();
         found.extend(on_usb());
+        found.extend(on_serial());
         found.sort_by_key(|instrument| instrument["id"].as_str().unwrap_or_default().to_owned());
         let file = saved_file();
         if let Some(folder) = file.parent() {
@@ -96,6 +97,10 @@ pub fn nab(identifier: &str, name: &str) -> Result<String, String> {
 
 fn send(identifier: &str, command: &str) -> Result<String, String> {
     let instrument = listed(identifier)?;
+    if instrument["link"] == "serial" {
+        let text = |name: &str| instrument[name].as_str().unwrap_or_default().to_owned();
+        return crate::serial::ask(&text("device"), &text("frame"), command, patience(command));
+    }
     let address: Ipv4Addr = instrument["host"].as_str().unwrap_or_default().parse().map_err(|_| "queries over USB are not written yet")?;
     match instrument["link"].as_str().unwrap_or_default() {
         "scpi" => {
@@ -202,6 +207,25 @@ fn entry(identity: &str, address: Ipv4Addr, link: &str, port: u16, device: &str,
     let identifier: String = format!("{address}-{device}").chars().map(|character| if character.is_ascii_alphanumeric() { character } else { '-' }).collect();
     json!({ "id": identifier, "maker": maker, "model": model, "serial": serial, "firmware": firmware,
             "host": address.to_string(), "link": link, "port": port, "device": device, "through": through })
+}
+
+/// The meters on the serial lines: each port is asked who it is, at the frames a 34401A may be set to.
+fn on_serial() -> Vec<Value> {
+    crate::serial::ports()
+        .into_iter()
+        .filter_map(|(path, number)| {
+            let (frame, identity) = crate::serial::FRAMES.iter().find_map(|(frame, _)| {
+                let identity = crate::serial::ask(&path, frame, "*IDN?", 2500).ok().filter(|identity| identity.split(',').count() >= 3)?;
+                Some((*frame, identity))
+            })?;
+            let mut parts = identity.split(',').map(str::trim);
+            let mut next = || parts.next().unwrap_or_default().to_owned();
+            let (maker, model, serial, firmware) = (next(), next(), next(), next());
+            let name: String = path.rsplit('/').next().unwrap_or_default().chars().map(|character| if character.is_ascii_alphanumeric() { character } else { '-' }).collect();
+            Some(json!({ "id": format!("serial-{name}"), "maker": maker, "model": model, "serial": serial, "firmware": firmware, "host": "",
+                         "link": "serial", "port": number, "device": path, "frame": frame, "through": "SERIAL" }))
+        })
+        .collect()
 }
 
 /// The USB devices with a USBTMC (USB Test and Measurement Class) interface.
