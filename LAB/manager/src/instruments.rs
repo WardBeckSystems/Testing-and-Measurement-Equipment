@@ -80,7 +80,13 @@ pub fn query(identifier: &str, command: &str) -> Result<String, String> {
     .ok_or("no such instrument: scan again")?;
     let address: Ipv4Addr = instrument["host"].as_str().unwrap_or_default().parse().map_err(|_| "queries over USB are not written yet")?;
     match instrument["link"].as_str().unwrap_or_default() {
-        "scpi" => ask_socket(address, instrument["port"].as_u64().unwrap_or(5025) as u16, command),
+        "scpi" => {
+            let port = instrument["port"].as_u64().unwrap_or(5025) as u16;
+            ask_socket(address, port, command).or_else(|_| {
+                thread::sleep(Duration::from_millis(300));
+                ask_socket(address, port, command)
+            })
+        }
         "vxi11" => ask_bus(address, instrument["device"].as_str().unwrap_or("inst0"), command),
         _ => Err("this one takes no queries".to_owned()),
     }
@@ -140,26 +146,26 @@ fn at_host(address: Ipv4Addr) -> Vec<Value> {
     if page.contains("E5810") {
         let mut found = vec![entry("Agilent,E5810,,", address, "gateway", 0, "", "LAN")];
         for device in bus_addresses(&web_page(address, "/html/instrumentspage.html?whichbutton=find&timeout=2")) {
-            if let Ok(identity) = ask_bus(address, &device, "*IDN?") {
-                found.push(entry(&identity, address, "vxi11", 0, &device, "GPIB"));
-            }
+            let identity = ask_bus(address, &device, "*IDN?")
+                .or_else(|_| ask_bus(address, &device, "ID?").map(|model| format!(",{model},,")))
+                .unwrap_or_else(|_| ",NO IDENTITY,,".to_owned());
+            found.push(entry(&identity, address, "vxi11", 0, &device, "GPIB"));
         }
         return found;
     }
     ask_bus(address, "inst0", "*IDN?").map(|identity| vec![entry(&identity, address, "vxi11", 0, "inst0", "LAN")]).unwrap_or_default()
 }
 
-/// The `gpib<interface>,<address>` names in the options of the gateway's Find page.
+/// The `gpib<interface>,<primary>` and `gpib<interface>,<primary>,<secondary>` names in the options of the gateway's Find
+/// page.
 fn bus_addresses(page: &str) -> Vec<String> {
     let mut found = Vec::new();
     for part in page.split("gpib").skip(1) {
         let name: String = part.chars().take_while(|character| character.is_ascii_digit() || *character == ',').collect();
-        let mut numbers = name.split(',');
-        if let (Some(interface), Some(number), None) = (numbers.next(), numbers.next(), numbers.next()) {
-            let device = format!("gpib{interface},{number}");
-            if !interface.is_empty() && !number.is_empty() && !found.contains(&device) {
-                found.push(device);
-            }
+        let numbers: Vec<&str> = name.split(',').collect();
+        let device = format!("gpib{name}");
+        if (2..=3).contains(&numbers.len()) && numbers.iter().all(|number| !number.is_empty()) && !found.contains(&device) {
+            found.push(device);
         }
     }
     found
@@ -307,7 +313,7 @@ mod tests {
 
     #[test]
     fn finds_bus_addresses() {
-        let page = "<option>COM1,488</option><option>gpib7,6</option><option>gpib7,16</option>";
-        assert_eq!(super::bus_addresses(page), ["gpib7,6", "gpib7,16"]);
+        let page = "<option>COM1,488</option><option>gpib7,6</option><option>gpib7,30,0</option><option>gpib7,30,1</option>";
+        assert_eq!(super::bus_addresses(page), ["gpib7,6", "gpib7,30,0", "gpib7,30,1"]);
     }
 }
