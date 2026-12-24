@@ -6,25 +6,26 @@ The `STACKS` module stays empty here: no stacks are part of this repository.
 
 ## Install
 
-Needs [Rust](https://rustup.rs) and Docker.
+Debian and Ubuntu. Needs [Rust](https://rustup.rs).
 
 ```sh
 git clone https://github.com/WardBeckSystems/Testing-and-Measurement-Equipment.git
 cd Testing-and-Measurement-Equipment
-cargo run --release --manifest-path LAB/manager/Cargo.toml
+bash install.sh
 ```
+
+One installer: the host (a user service), Docker if it is missing, and the GPIB (General Purpose Interface Bus) driver.
+`--dry-run` shows the list first; `--no-gpib` leaves the driver out.
 
 ## Update
 
-Stop the host (Control + C), then in the same folder:
-
 ```sh
-git pull
-cargo run --release --manifest-path LAB/manager/Cargo.toml
+bash install.sh
 ```
 
-With a downloaded zip instead of a clone: download it again and run the same `cargo run` line.
+A clone pulls the newest version first. With a downloaded zip: download it again, then run it.
 
 ## GPIB driver
 
-GPIB (General Purpose Interface Bus) boards need the [linux-gpib](https://linux-gpib.sourceforge.io/) kernel driver.
+[linux-gpib](https://linux-gpib.sourceforge.io/), installed by `install.sh`. Set your board in `/etc/gpib.conf`. Run the
+installer again after a kernel update.
