@@ -56,7 +56,8 @@ fn groups_in(file: &Value) -> Vec<Value> {
         // the pieces of the biggest group go out with it, and are no groups of their own
         .filter(|(name, _)| !name.starts_with("GRAB_"))
         .filter_map(|(name, entry)| {
-            let messages: Vec<String> = match entry["grab"]["chunks"].as_array() {
+            // a group short enough for the input buffer has no pieces
+            let messages: Vec<String> = match entry["grab"]["chunks"].as_array().filter(|pieces| !pieces.is_empty()) {
                 Some(pieces) => pieces.iter().filter_map(Value::as_str).map(|piece| entries.get(piece).and_then(|entry| message_of(piece, entry))).collect::<Option<_>>()?,
                 None => vec![message_of(name, entry)?],
             };
@@ -84,6 +85,8 @@ mod tests {
             "GRAB_1": { "scpi": "*STB?" },
             "GRAB_2": { "scpi": "*ESE?" },
         } } });
+        let short = json!({ "endpoints": { "nab": { "GRAB": { "scpi": "*STB?;*ESE?", "grab": { "chunks": [] } } } } });
+        assert_eq!(super::groups_in(&short)[0]["messages"], json!(["*STB?;*ESE?"]));
         let groups = super::groups_in(&file);
         let names: Vec<&str> = groups.iter().filter_map(|group| group["name"].as_str()).collect();
         assert_eq!(names, ["GRAB", "Stats_CH2"]);
