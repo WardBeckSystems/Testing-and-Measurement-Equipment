@@ -108,10 +108,14 @@ fn send(identifier: &str, command: &str) -> Result<String, String> {
     }
 }
 
+/// Tells if a header starts a self-test or a calibration: written like a query, and more than a question.
+pub fn acts(header: &str) -> bool {
+    ["*TST?", "*CAL?", "CAL?", "CALIBRATION?", "CAL:ALL?", "CALIBRATION:ALL?"].iter().any(|word| header.trim_start_matches(':').eq_ignore_ascii_case(word))
+}
+
 fn is_query(command: &str) -> bool {
     let header = command.split_whitespace().next().unwrap_or_default();
-    let acts = ["*TST?", "*CAL?", "CAL?", "CALIBRATION?", "CAL:ALL?", "CALIBRATION:ALL?"].iter().any(|word| header.trim_start_matches(':').eq_ignore_ascii_case(word));
-    !acts && header.ends_with('?') && command.len() <= 200 && !command.contains([';', '\n', '\r'])
+    !acts(header) && header.ends_with('?') && command.len() <= 200 && !command.contains([';', '\n', '\r'])
 }
 
 /// The first three parts of each address of this computer's hardware ports: the networks to scan.

@@ -74,7 +74,7 @@ fn groups_in(text: &str, model: &str) -> Vec<Value> {
             let message = Some(cell(row, short)).filter(|message| !message.is_empty()).unwrap_or_else(|| cell(row, Some(long)));
             let message = filled(&message, &name, &cell(row, column("Arg values")))?;
             // a group asks at least one question
-            if !message.contains('?') {
+            if !message.contains('?') || message.split(';').any(|part| crate::instruments::acts(part.split_whitespace().next().unwrap_or_default())) {
                 return None;
             }
             Some(json!({ "name": name, "description": cell(row, column("Description")), "message": message,
@@ -89,7 +89,8 @@ mod tests {
     fn reads_a_group_and_fills_its_channel() {
         let table = "Model,Verb,Command,Description,SCPI,SCPI (short),Arg values,Return fields,Return unit\n\
                      54641D,NAB,Stats_CH2,\"Volts, both\",,\":MEAS:SOUR <source>;:MEAS:VPP?\",CHAN1; CHAN2,vpp,V\n\
-                     54641D,SET,Scale,Scale,,:CHAN1:SCAL <value>,,,\n";
+                     54641D,SET,Scale,Scale,,:CHAN1:SCAL <value>,,,\n\
+                     54641D,NAB,Self_Test,Self test,,*TST?,,,\n";
         let groups = super::groups_in(table, "54641D");
         assert_eq!(groups.len(), 1);
         assert_eq!(groups[0]["message"], ":MEAS:SOUR CHAN2;:MEAS:VPP?");
