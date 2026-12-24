@@ -9,7 +9,7 @@ const COMPOSE_FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../Docker/docke
 pub const INSTRUMENTS: [&str; 12] = ["scope", "spectrum", "multimeter", "function", "signal", "supply", "load", "impedance", "logic", "counter", "audio", "network"];
 
 fn compose(arguments: &[&str]) -> Command {
-    let file = std::env::var("APK_LAB_COMPOSE").unwrap_or_else(|_| COMPOSE_FILE.to_owned());
+    let file = std::env::var("TEST_EQUIPMENT_COMPOSE").unwrap_or_else(|_| COMPOSE_FILE.to_owned());
     let mut command = Command::new("docker");
     command.args(["compose", "-f", &file]).args(arguments);
     command

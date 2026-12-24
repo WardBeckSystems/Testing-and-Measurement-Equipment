@@ -5,6 +5,6 @@ COPY manager/ .
 RUN cargo build --release
 
 FROM debian:bookworm-slim
-COPY --from=build /source/target/release/apk-lab-manager /usr/local/bin/
+COPY --from=build /source/target/release/test-equipment-host /usr/local/bin/
 USER nobody
-CMD ["apk-lab-manager", "instrument"]
+CMD ["test-equipment-host", "instrument"]

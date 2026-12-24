@@ -1,4 +1,4 @@
-//! The repository's own stacks: every `docker-compose*.yml` below `PODS/` (the APK.audio plugins and tools), found at each
+//! The repository's own stacks: every `docker-compose*.yml` below `PODS/`, found at each
 //! ask. Only these files can be started: a request names a stack found here, never a path.
 
 use serde_json::{json, Value};
@@ -13,7 +13,7 @@ static FAILURES: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
 /// The repository this program was built from.
 fn repository() -> PathBuf {
     let built_from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let root = std::env::var("APK_LAB_REPOSITORY").map(PathBuf::from).unwrap_or(built_from);
+    let root = std::env::var("TEST_EQUIPMENT_REPOSITORY").map(PathBuf::from).unwrap_or(built_from);
     root.canonicalize().unwrap_or(root)
 }
 
@@ -62,7 +62,7 @@ pub fn state() -> Value {
 pub fn change(id: &str, verb: &str) -> Result<(), String> {
     let file = found().remove(id).ok_or_else(|| format!("no stack {id}"))?;
     let mut command = Command::new("docker");
-    command.args(["compose", "-f"]).arg(&file).env("APKAUDIO_REPO", repository());
+    command.args(["compose", "-f"]).arg(&file).env("TEST_EQUIPMENT_REPOSITORY", repository());
     command.args(if verb == "start" { &["up", "--detach"][..] } else { &["stop"][..] });
     let id = id.to_owned();
     std::thread::spawn(move || {

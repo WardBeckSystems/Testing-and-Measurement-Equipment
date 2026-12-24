@@ -1,7 +1,7 @@
 # The LAB TEST BENCH: one container for each instrument, run by LAB/manager. No port is published.
 name: wbs-lab
 x-instrument: &instrument
-  image: apk-lab-instrument
+  image: test-equipment-instrument
   build: { context: .., dockerfile: Docker/Dockerfile }
   restart: unless-stopped
   read_only: true

@@ -1,6 +1,6 @@
 # The lab manager: the host of the LAB TEST BENCH's containers and of the bench's USB, Ethernet and GPIB lists.
 [package]
-name = "apk-lab-manager"
+name = "test-equipment-host"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"

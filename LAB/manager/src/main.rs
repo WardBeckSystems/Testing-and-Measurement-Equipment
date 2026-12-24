@@ -1,10 +1,10 @@
-// Part of the APK.audio project — made by Anthony Kuzub — MIT Licence.
-//! `apk-lab-manager`: the host of the LAB TEST BENCH.
+// Made by Anthony Kuzub — MIT Licence.
+//! `test-equipment-host`: the host of the LAB TEST BENCH.
 //!
-//! - `apk-lab-manager` serves the API (Application Programming Interface) of the XTM (Ward-Beck XTM console) bucket
+//! - `test-equipment-host` serves the API (Application Programming Interface) of the XTM (Ward-Beck XTM console) bucket
 //!   LAB MANAGER on 127.0.0.1: the bench's containers (docker compose), and the USB (Universal Serial Bus), Ethernet and
 //!   GPIB (General Purpose Interface Bus) lists of this computer.
-//! - `apk-lab-manager instrument` is what runs inside an instrument's container: it answers `/health`.
+//! - `test-equipment-host instrument` is what runs inside an instrument's container: it answers `/health`.
 //!
 //! Why it is strict: whoever can drive docker owns the computer. So it listens on the loopback only, takes a page
 //! only from an allowed origin and by a loopback host name, changes nothing without its own request header (which a
@@ -33,7 +33,7 @@ fn main() {
         return;
     }
     let server = Server::http(("127.0.0.1", PORT)).expect("the lab manager port is taken");
-    println!("apk-lab-manager on http://127.0.0.1:{PORT}/api/lab");
+    println!("test-equipment-host on http://127.0.0.1:{PORT}/api/lab");
     for request in server.incoming_requests() {
         serve(request);
     }

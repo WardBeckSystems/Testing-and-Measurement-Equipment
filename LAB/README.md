@@ -1,7 +1,7 @@
 # LAB: the test bench's host
 
-`manager/` (Rust, `apk-lab-manager`) runs the bench's containers and lists the computer's USB, Ethernet and GPIB
-(General Purpose Interface Bus). The face is the `LAB MANAGER` bucket of the XTM, `LAB TEST BENCH` group, APK.audio look.
+`manager/` (Rust, `test-equipment-host`) runs the bench's containers and lists the computer's USB, Ethernet and GPIB
+(General Purpose Interface Bus). The face is the `LAB MANAGER` bucket of the XTM, `LAB TEST BENCH` group.
 
 ```sh
 cargo run --release --manifest-path LAB/manager/Cargo.toml    # http://127.0.0.1:8791/api/lab
