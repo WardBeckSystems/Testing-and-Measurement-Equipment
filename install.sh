@@ -47,6 +47,7 @@ done
 
 echo "This will:"
 [ ${#missing[@]} -eq 0 ] || echo "  • install the packages (sudo): ${missing[*]}"
+echo "  • fetch the instrument command files into ~/.config/test-equipment-host/visa"
 echo "  • build the host in $folder and start it at every login (user service test-equipment-host)"
 if [ "$gpib" = yes ]; then
   if [ "$kernel_modules" = yes ]; then echo "  • build linux-gpib $gpib_version kernel modules and install them (sudo)"; fi
@@ -80,6 +81,14 @@ SERVICE
 systemctl --user daemon-reload
 systemctl --user enable test-equipment-host.service
 systemctl --user restart test-equipment-host.service
+
+# The command files of each family of instrument
+commands="$HOME/.config/test-equipment-host/visa"
+mkdir -p "$commands"
+for family in Oscilloscope Generator Power Load LCR DMM Spectrum Counter VNA DAQ SMU Distortion Router TestSet; do
+  if [ -d "$commands/$family/.git" ]; then git -C "$commands/$family" pull --ff-only --quiet || echo "• $family commands not updated"
+  else git clone --quiet --depth 1 "https://github.com/LikeDotAudio/APK.plugin.instruments.VISA.$family.git" "$commands/$family" || echo "• $family commands not fetched"; fi
+done
 
 if [ "$gpib" = yes ]; then
   work="$(mktemp -d)"

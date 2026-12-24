@@ -89,7 +89,9 @@ pub fn groups(identifier: &str) -> Result<Vec<Value>, String> {
 /// Sends the group `name` of the instrument's table, whole, and gives its answer. Only the table's own groups go out.
 pub fn nab(identifier: &str, name: &str) -> Result<String, String> {
     let group = groups(identifier)?.into_iter().find(|group| group["name"] == name.trim()).ok_or("no such group for this model")?;
-    send(identifier, group["message"].as_str().unwrap_or_default())
+    let messages = group["messages"].as_array().cloned().unwrap_or_default();
+    let answers: Vec<String> = messages.iter().map(|message| send(identifier, message.as_str().unwrap_or_default())).collect::<Result<_, _>>()?;
+    Ok(answers.join(";"))
 }
 
 fn send(identifier: &str, command: &str) -> Result<String, String> {
@@ -225,8 +227,14 @@ fn connect(address: Ipv4Addr, port: u16, milliseconds: u64) -> Result<TcpStream,
     Ok(stream)
 }
 
+/// How long to wait for the answer of `command`, in milliseconds.
+fn patience(command: &str) -> u64 {
+    3000 + 250 * command.matches(';').count() as u64
+}
+
 fn ask_socket(address: Ipv4Addr, port: u16, command: &str) -> Result<String, String> {
     let mut stream = connect(address, port, 600)?;
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(patience(command))));
     stream.write_all(format!("{command}\n").as_bytes()).map_err(|error| error.to_string())?;
     let mut answer = Vec::new();
     let mut piece = [0u8; 1024];
@@ -301,6 +309,7 @@ fn ask_bus(address: Ipv4Addr, device: &str, command: &str) -> Result<String, Str
     let mut mapper = connect(address, PORT_MAPPER, 1000)?;
     let port = word(&call(&mut mapper, 100_000, 2, 3, &words(&[CORE_PROGRAM, 1, 6, 0]))?, 0)?;
     let mut core = connect(address, u16::try_from(port).map_err(|_| "no VXI-11 port")?, 1000)?;
+    let _ = core.set_read_timeout(Some(Duration::from_millis(patience(command) + 2000)));
     let mut arguments = words(&[1, 0, 0]);
     arguments.extend(text(device.as_bytes()));
     let made = call(&mut core, CORE_PROGRAM, 1, 10, &arguments)?;
@@ -317,7 +326,7 @@ fn ask_bus(address: Ipv4Addr, device: &str, command: &str) -> Result<String, Str
     // a long answer comes in several reads; the reason's END bit (4) marks the last one
     let mut answer = Vec::new();
     let outcome = loop {
-        let read = call(&mut core, CORE_PROGRAM, 1, 12, &words(&[link, 4096, 3000, 0, 0, 0]))?;
+        let read = call(&mut core, CORE_PROGRAM, 1, 12, &words(&[link, 4096, patience(command) as u32, 0, 0, 0]))?;
         if word(&read, 0)? != 0 {
             break Err("the instrument did not answer".to_owned());
         }
