@@ -110,6 +110,11 @@ fn listed(identifier: &str) -> Result<Value, String> {
     state.instruments.iter().find(|instrument| instrument["id"] == identifier).cloned().ok_or_else(|| "no such instrument: scan again".to_owned())
 }
 
+/// The model of the instrument `identifier`.
+pub fn model(identifier: &str) -> Result<String, String> {
+    Ok(listed(identifier)?["model"].as_str().unwrap_or_default().to_owned())
+}
+
 /// The NAB groups of the instrument `identifier`.
 pub fn groups(identifier: &str) -> Result<Vec<Value>, String> {
     Ok(crate::groups::of_model(listed(identifier)?["model"].as_str().unwrap_or_default()))

@@ -18,6 +18,7 @@ mod groups;
 mod hardware;
 mod puck;
 mod serial;
+mod snapshot;
 mod instruments;
 mod stacks;
 
@@ -94,6 +95,7 @@ fn answer(request: &mut Request) -> (u16, Value) {
     let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
     match (request.method().clone(), parts.as_slice()) {
         (Method::Get, ["api", "lab", "instruments"]) => (200, instruments::state()),
+        (Method::Get, ["api", "lab", "instruments", identifier, "snapshot"]) => (200, snapshot::state(identifier)),
         (Method::Get, ["api", "lab", "instruments", identifier, "groups"]) => match instruments::groups(identifier) {
             Ok(groups) => (200, json!({ "groups": groups })),
             Err(error) => (404, json!({ "error": error })),
@@ -103,6 +105,10 @@ fn answer(request: &mut Request) -> (u16, Value) {
                 return (403, json!({ "error": "the request header is missing" }));
             }
             match rest {
+                [identifier, "snapshot"] => match instruments::model(identifier).and_then(|model| snapshot::take(identifier, model)) {
+                    Ok(()) => (202, json!({ "asked": "snapshot" })),
+                    Err(error) => (400, json!({ "error": error })),
+                },
                 ["scan"] => {
                     instruments::scan();
                     (202, json!({ "asked": "scan" }))
