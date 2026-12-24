@@ -143,7 +143,12 @@ fn send(identifier: &str, command: &str) -> Result<String, String> {
                 ask_socket(address, port, command)
             })
         }
-        "vxi11" => ask_bus(address, instrument["device"].as_str().unwrap_or("inst0"), command),
+        "vxi11" => {
+            // one question at a time on a gateway's bus: instruments asked together fall silent
+            static BUS: Mutex<()> = Mutex::new(());
+            let _turn = BUS.lock().map_err(|_| "the bus is not free")?;
+            ask_bus(address, instrument["device"].as_str().unwrap_or("inst0"), command)
+        }
         _ => Err("this one takes no queries".to_owned()),
     }
 }
