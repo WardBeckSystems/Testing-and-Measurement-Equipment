@@ -94,7 +94,8 @@ pub fn query(identifier: &str, command: &str) -> Result<String, String> {
 
 fn is_query(command: &str) -> bool {
     let header = command.split_whitespace().next().unwrap_or_default();
-    header.ends_with('?') && command.len() <= 200 && !command.contains([';', '\n', '\r'])
+    let acts = ["*TST?", "*CAL?", "CAL?", "CALIBRATION?", "CAL:ALL?", "CALIBRATION:ALL?"].iter().any(|word| header.trim_start_matches(':').eq_ignore_ascii_case(word));
+    !acts && header.ends_with('?') && command.len() <= 200 && !command.contains([';', '\n', '\r'])
 }
 
 /// The first three parts of each address of this computer's hardware ports: the networks to scan.
@@ -290,14 +291,24 @@ fn ask_bus(address: Ipv4Addr, device: &str, command: &str) -> Result<String, Str
     let mut arguments = words(&[link, 3000, 0, 8]);
     arguments.extend(text(format!("{command}\n").as_bytes()));
     let written = call(&mut core, CORE_PROGRAM, 1, 11, &arguments)?;
-    let read = call(&mut core, CORE_PROGRAM, 1, 12, &words(&[link, 4096, 3000, 0, 0, 0]))?;
-    let _ = call(&mut core, CORE_PROGRAM, 1, 23, &words(&[link]));
-    if word(&written, 0)? != 0 || word(&read, 0)? != 0 {
-        return Err("the instrument did not answer".to_owned());
+    if word(&written, 0)? != 0 {
+        return Err("the instrument did not take the question".to_owned());
     }
-    let length = word(&read, 2)? as usize;
-    let data = read.get(12..12 + length).ok_or("a short answer")?;
-    Ok(String::from_utf8_lossy(data).trim().to_owned())
+    // a long answer comes in several reads; the reason's END bit (4) marks the last one
+    let mut answer = Vec::new();
+    let outcome = loop {
+        let read = call(&mut core, CORE_PROGRAM, 1, 12, &words(&[link, 4096, 3000, 0, 0, 0]))?;
+        if word(&read, 0)? != 0 {
+            break Err("the instrument did not answer".to_owned());
+        }
+        let length = word(&read, 2)? as usize;
+        answer.extend_from_slice(read.get(12..12 + length).ok_or("a short answer")?);
+        if word(&read, 1)? & 4 != 0 || length == 0 || answer.len() >= LARGEST_ANSWER {
+            break Ok(String::from_utf8_lossy(&answer).trim().to_owned());
+        }
+    };
+    let _ = call(&mut core, CORE_PROGRAM, 1, 23, &words(&[link]));
+    outcome
 }
 
 #[cfg(test)]
@@ -307,6 +318,9 @@ mod tests {
         assert!(super::is_query("*IDN?"));
         assert!(super::is_query("MEASURE:VOLTAGE? CHANNEL1"));
         assert!(!super::is_query("*RST"));
+        assert!(!super::is_query("*tst?"));
+        assert!(!super::is_query(":CAL:ALL?"));
+        assert!(super::is_query("CALCULATE1:FORMAT?"));
         assert!(!super::is_query("*RST;*IDN?"));
         assert!(!super::is_query("OUTPUT ON"));
     }
