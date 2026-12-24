@@ -20,3 +20,6 @@ The instrument containers answer `/health` only: no instrument is driven yet.
 
 `SCAN` in `LAB MANAGER` searches the local network (port 5025, 5555, VXI-11), an Agilent E5810 LAN/GPIB gateway and USB.
 Each instrument gets its own bucket. Queries only (ending in `?`): nothing changes a setting.
+
+`NAB` groups (queries chained in one message) come from your own `CommandList.csv`: set `TEST_EQUIPMENT_COMMANDS`, or put it at
+`~/.config/test-equipment-host/commands.csv`.

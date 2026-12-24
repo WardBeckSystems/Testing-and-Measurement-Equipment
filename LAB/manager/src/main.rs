@@ -14,6 +14,7 @@ mod docker;
 mod driver;
 mod drivers;
 mod transport;
+mod groups;
 mod hardware;
 mod instruments;
 mod stacks;
@@ -91,6 +92,10 @@ fn answer(request: &mut Request) -> (u16, Value) {
     let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
     match (request.method().clone(), parts.as_slice()) {
         (Method::Get, ["api", "lab", "instruments"]) => (200, instruments::state()),
+        (Method::Get, ["api", "lab", "instruments", identifier, "groups"]) => match instruments::groups(identifier) {
+            Ok(groups) => (200, json!({ "groups": groups })),
+            Err(error) => (404, json!({ "error": error })),
+        },
         (Method::Post, ["api", "lab", "instruments", rest @ ..]) => {
             if value_of(request, GUARD).is_none() {
                 return (403, json!({ "error": "the request header is missing" }));
@@ -100,10 +105,10 @@ fn answer(request: &mut Request) -> (u16, Value) {
                     instruments::scan();
                     (202, json!({ "asked": "scan" }))
                 }
-                [identifier, "query"] => {
+                [identifier, verb @ ("query" | "nab")] => {
                     let mut command = String::new();
                     let read = std::io::Read::read_to_string(&mut std::io::Read::take(request.as_reader(), 256), &mut command);
-                    match read.map_err(|error| error.to_string()).and_then(|_| instruments::query(identifier, &command)) {
+                    match read.map_err(|error| error.to_string()).and_then(|_| if *verb == "nab" { instruments::nab(identifier, &command) } else { instruments::query(identifier, &command) }) {
                         Ok(answered) => (200, json!({ "answer": answered })),
                         Err(error) => (400, json!({ "error": error })),
                     }

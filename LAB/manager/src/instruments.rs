@@ -73,11 +73,27 @@ pub fn query(identifier: &str, command: &str) -> Result<String, String> {
     if !is_query(command) {
         return Err("queries only: one command that has a ? and no ;".to_owned());
     }
-    let instrument = {
-        let state = shared().lock().expect("the instrument list");
-        state.instruments.iter().find(|instrument| instrument["id"] == identifier).cloned()
-    }
-    .ok_or("no such instrument: scan again")?;
+    send(identifier, command)
+}
+
+fn listed(identifier: &str) -> Result<Value, String> {
+    let state = shared().lock().expect("the instrument list");
+    state.instruments.iter().find(|instrument| instrument["id"] == identifier).cloned().ok_or_else(|| "no such instrument: scan again".to_owned())
+}
+
+/// The NAB groups of the instrument `identifier`.
+pub fn groups(identifier: &str) -> Result<Vec<Value>, String> {
+    Ok(crate::groups::of_model(listed(identifier)?["model"].as_str().unwrap_or_default()))
+}
+
+/// Sends the group `name` of the instrument's table, whole, and gives its answer. Only the table's own groups go out.
+pub fn nab(identifier: &str, name: &str) -> Result<String, String> {
+    let group = groups(identifier)?.into_iter().find(|group| group["name"] == name.trim()).ok_or("no such group for this model")?;
+    send(identifier, group["message"].as_str().unwrap_or_default())
+}
+
+fn send(identifier: &str, command: &str) -> Result<String, String> {
+    let instrument = listed(identifier)?;
     let address: Ipv4Addr = instrument["host"].as_str().unwrap_or_default().parse().map_err(|_| "queries over USB are not written yet")?;
     match instrument["link"].as_str().unwrap_or_default() {
         "scpi" => {
