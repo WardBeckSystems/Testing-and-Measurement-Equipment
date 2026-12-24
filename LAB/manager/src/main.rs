@@ -1,0 +1,125 @@
+// Part of the APK.audio project — made by Anthony Kuzub — MIT Licence.
+//! `apk-lab-manager`: the host of the LAB TEST BENCH.
+//!
+//! - `apk-lab-manager` serves the API (Application Programming Interface) of the XTM (Ward-Beck XTM console) bucket
+//!   LAB MANAGER on 127.0.0.1: the bench's containers (docker compose), and the USB (Universal Serial Bus), Ethernet and
+//!   GPIB (General Purpose Interface Bus) lists of this computer.
+//! - `apk-lab-manager instrument` is what runs inside an instrument's container: it answers `/health`.
+//!
+//! Why it is strict: whoever can drive docker owns the computer. So it listens on the loopback only, takes a page
+//! only from an allowed origin and by a loopback host name, changes nothing without its own request header (which a
+//! browser sends only after a preflight this program answers), and starts only the services of its own compose file and of the compose files of its repository.
+
+mod docker;
+mod driver;
+mod drivers;
+mod transport;
+mod hardware;
+mod stacks;
+
+use serde_json::{json, Value};
+use std::io::Cursor;
+use tiny_http::{Header, Method, Request, Response, Server};
+
+const PORT: u16 = 8791;
+/// The header a request that changes something must carry.
+const GUARD: &str = "X-Lab-Manager";
+/// The pages that may use the API, besides pages of this computer.
+const ORIGINS: [&str; 3] = ["https://xtm.wbsps.ca", "https://wbsps.ca", "https://apk.audio"];
+
+fn main() {
+    if std::env::args().nth(1).as_deref() == Some("instrument") {
+        instrument();
+        return;
+    }
+    let server = Server::http(("127.0.0.1", PORT)).expect("the lab manager port is taken");
+    println!("apk-lab-manager on http://127.0.0.1:{PORT}/api/lab");
+    for request in server.incoming_requests() {
+        serve(request);
+    }
+}
+
+/// Answers `/health` with the instrument's name, for as long as its container runs.
+fn instrument() {
+    let name = std::env::var("INSTRUMENT").unwrap_or_default();
+    let server = Server::http(("0.0.0.0", PORT)).expect("the instrument port is taken");
+    for request in server.incoming_requests() {
+        let body = json!({ "id": name, "state": "idle" }).to_string();
+        let _ = request.respond(Response::from_string(body));
+    }
+}
+
+fn value_of<'request>(request: &'request Request, name: &'static str) -> Option<&'request str> {
+    request.headers().iter().find(|header| header.field.equiv(name)).map(|header| header.value.as_str())
+}
+
+/// Tells if `address` (a host name, with or with no port) is this computer's loopback.
+fn is_loopback(address: &str) -> bool {
+    let host = address.rsplit_once(':').map_or(address, |(host, _port)| host);
+    host == "127.0.0.1" || host == "localhost"
+}
+
+/// Tells if a page of `origin` may use the API.
+fn origin_allowed(origin: &str) -> bool {
+    ORIGINS.contains(&origin) || origin.strip_prefix("http://").is_some_and(is_loopback)
+}
+
+fn header(name: &str, value: &str) -> Header {
+    Header::from_bytes(name.as_bytes(), value.as_bytes()).expect("a plain header")
+}
+
+fn serve(request: Request) {
+    let origin = value_of(&request, "Origin").map(str::to_owned);
+    let refused = !value_of(&request, "Host").is_some_and(is_loopback) || origin.as_deref().is_some_and(|origin| !origin_allowed(origin));
+    let (status, body) = if refused { (403, json!({ "error": "not from here" })) } else { answer(&request) };
+    let mut response: Response<Cursor<Vec<u8>>> = Response::from_string(body.to_string()).with_status_code(status);
+    response.add_header(header("Content-Type", "application/json"));
+    response.add_header(header("Cache-Control", "no-store"));
+    if let Some(origin) = origin.filter(|_| !refused) {
+        response.add_header(header("Access-Control-Allow-Origin", &origin));
+        response.add_header(header("Access-Control-Allow-Methods", "GET, POST, OPTIONS"));
+        response.add_header(header("Access-Control-Allow-Headers", GUARD));
+        response.add_header(header("Access-Control-Allow-Private-Network", "true"));
+        response.add_header(header("Vary", "Origin"));
+    }
+    let _ = request.respond(response);
+}
+
+fn answer(request: &Request) -> (u16, Value) {
+    let path = request.url().split('?').next().unwrap_or_default().trim_end_matches('/').to_owned();
+    let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
+    match (request.method(), parts.as_slice()) {
+        (Method::Options, _) => (200, json!({})),
+        (Method::Get, ["api", "lab"]) => (200, docker::state()),
+        (Method::Get, ["api", "lab", "stacks"]) => (200, json!({ "stacks": stacks::state() })),
+        (Method::Get, ["api", "lab", "usb"]) => (200, hardware::usb()),
+        (Method::Get, ["api", "lab", "ethernet"]) => (200, hardware::ethernet()),
+        (Method::Get, ["api", "lab", "gpib"]) => (200, hardware::gpib()),
+        (Method::Post, ["api", "lab", kind @ ("modules" | "stacks"), id, verb @ ("start" | "stop")]) => {
+            if value_of(request, GUARD).is_none() {
+                return (403, json!({ "error": "the request header is missing" }));
+            }
+            let changed = if *kind == "stacks" { stacks::change(id, verb) } else { docker::change(id, verb) };
+            match changed {
+                Ok(()) => (202, json!({ "asked": verb })),
+                Err(error) => (404, json!({ "error": error })),
+            }
+        }
+        _ => (404, json!({ "error": "no such address" })),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_this_computer_and_the_console() {
+        assert!(origin_allowed("https://xtm.wbsps.ca"));
+        assert!(origin_allowed("http://127.0.0.1:8467"));
+        assert!(!origin_allowed("https://example.com"));
+        assert!(!origin_allowed("http://localhost.example.com"));
+        assert!(is_loopback("localhost:8791"));
+        assert!(!is_loopback("lab.example.com:8791"));
+    }
+}

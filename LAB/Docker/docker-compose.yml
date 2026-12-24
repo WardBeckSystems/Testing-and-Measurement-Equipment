@@ -1,0 +1,45 @@
+# The LAB TEST BENCH: one container for each instrument, run by LAB/manager. No port is published.
+name: wbs-lab
+x-instrument: &instrument
+  image: apk-lab-instrument
+  build: { context: .., dockerfile: Docker/Dockerfile }
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+services:
+  scope:
+    <<: *instrument
+    environment: { INSTRUMENT: scope }
+  spectrum:
+    <<: *instrument
+    environment: { INSTRUMENT: spectrum }
+  multimeter:
+    <<: *instrument
+    environment: { INSTRUMENT: multimeter }
+  function:
+    <<: *instrument
+    environment: { INSTRUMENT: function }
+  signal:
+    <<: *instrument
+    environment: { INSTRUMENT: signal }
+  supply:
+    <<: *instrument
+    environment: { INSTRUMENT: supply }
+  load:
+    <<: *instrument
+    environment: { INSTRUMENT: load }
+  impedance:
+    <<: *instrument
+    environment: { INSTRUMENT: impedance }
+  logic:
+    <<: *instrument
+    environment: { INSTRUMENT: logic }
+  counter:
+    <<: *instrument
+    environment: { INSTRUMENT: counter }
+  audio:
+    <<: *instrument
+    environment: { INSTRUMENT: audio }
+  network:
+    <<: *instrument
+    environment: { INSTRUMENT: network }

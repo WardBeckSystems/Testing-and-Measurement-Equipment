@@ -1,0 +1,17 @@
+# LAB: the test bench's host
+
+`manager/` (Rust, `apk-lab-manager`) runs the bench's containers and lists the computer's USB, Ethernet and GPIB
+(General Purpose Interface Bus). The face is the `LAB MANAGER` bucket of the XTM, `LAB TEST BENCH` group, APK.audio look.
+
+```sh
+cargo run --release --manifest-path LAB/manager/Cargo.toml    # http://127.0.0.1:8791/api/lab
+```
+
+| Address | Does |
+|---|---|
+| `GET /api/lab` | docker, and each instrument's container state |
+| `POST /api/lab/modules/<id or all>/start` and `/stop` (header `X-Lab-Manager: 1`) | runs or stops it |
+| `GET /api/lab/stacks`; `POST /api/lab/stacks/<name>/start` and `/stop` | the stacks of a `PODS/` folder beside `LAB/` (none in this repository); they may want settings, a broker or the host network: what docker says shows on the face |
+| `GET /api/lab/usb`, `/api/lab/ethernet`, `/api/lab/gpib` | what is plugged in |
+
+The instrument containers answer `/health` only: no instrument is driven yet.

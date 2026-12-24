@@ -1,0 +1,14 @@
+# The lab manager: the host of the LAB TEST BENCH's containers and of the bench's USB, Ethernet and GPIB lists.
+[package]
+name = "apk-lab-manager"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[dependencies]
+serde_json = "1"
+tiny_http = "0.12"
+
+# its own workspace: nothing else of the repository builds with it
+[workspace]
