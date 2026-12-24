@@ -1,0 +1,313 @@
+//! The instruments this computer reaches: on the local network by SCPI (Standard Commands for Programmable
+//! Instruments) and VXI-11 (the instrument bus over the network), on the GPIB (General Purpose Interface Bus) bus of
+//! an Agilent E5810 gateway, and on USB (Universal Serial Bus). A scan only asks; queries only (ending in `?`).
+
+use serde_json::{json, Value};
+use std::io::{Read, Write};
+use std::net::{Ipv4Addr, SocketAddr, TcpStream};
+use std::path::PathBuf;
+use std::process::Command;
+use std::sync::{Mutex, OnceLock};
+use std::thread;
+use std::time::Duration;
+
+/// The ports an instrument may answer SCPI on.
+const SCPI_PORTS: [u16; 2] = [5025, 5555];
+/// The port mapper of VXI-11, and the VXI-11 core program.
+const PORT_MAPPER: u16 = 111;
+const CORE_PROGRAM: u32 = 0x0607AF;
+/// The most an answer may be, in bytes.
+const LARGEST_ANSWER: usize = 65536;
+
+struct State {
+    scanning: bool,
+    scanned: bool,
+    instruments: Vec<Value>,
+}
+
+fn saved_file() -> PathBuf {
+    let home = std::env::var("HOME").unwrap_or_default();
+    PathBuf::from(home).join(".cache/test-equipment-host/instruments.json")
+}
+
+fn shared() -> &'static Mutex<State> {
+    static STATE: OnceLock<Mutex<State>> = OnceLock::new();
+    STATE.get_or_init(|| {
+        let saved: Option<Vec<Value>> = std::fs::read(saved_file()).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok());
+        Mutex::new(State { scanning: false, scanned: saved.is_some(), instruments: saved.unwrap_or_default() })
+    })
+}
+
+/// The last scan's instruments, and whether a scan runs now.
+pub fn state() -> Value {
+    let state = shared().lock().expect("the instrument list");
+    json!({ "scanning": state.scanning, "scanned": state.scanned, "instruments": state.instruments })
+}
+
+/// Starts a scan in the background, unless one runs.
+pub fn scan() {
+    {
+        let mut state = shared().lock().expect("the instrument list");
+        if state.scanning {
+            return;
+        }
+        state.scanning = true;
+    }
+    thread::spawn(|| {
+        let mut found = on_network();
+        found.extend(on_usb());
+        found.sort_by_key(|instrument| instrument["id"].as_str().unwrap_or_default().to_owned());
+        let file = saved_file();
+        if let Some(folder) = file.parent() {
+            let _ = std::fs::create_dir_all(folder);
+        }
+        let _ = std::fs::write(&file, serde_json::to_vec(&found).unwrap_or_default());
+        let mut state = shared().lock().expect("the instrument list");
+        *state = State { scanning: false, scanned: true, instruments: found };
+    });
+}
+
+/// Asks the instrument `identifier` one query.
+pub fn query(identifier: &str, command: &str) -> Result<String, String> {
+    let command = command.trim();
+    if !is_query(command) {
+        return Err("queries only: one command that has a ? and no ;".to_owned());
+    }
+    let instrument = {
+        let state = shared().lock().expect("the instrument list");
+        state.instruments.iter().find(|instrument| instrument["id"] == identifier).cloned()
+    }
+    .ok_or("no such instrument: scan again")?;
+    let address: Ipv4Addr = instrument["host"].as_str().unwrap_or_default().parse().map_err(|_| "queries over USB are not written yet")?;
+    match instrument["link"].as_str().unwrap_or_default() {
+        "scpi" => ask_socket(address, instrument["port"].as_u64().unwrap_or(5025) as u16, command),
+        "vxi11" => ask_bus(address, instrument["device"].as_str().unwrap_or("inst0"), command),
+        _ => Err("this one takes no queries".to_owned()),
+    }
+}
+
+fn is_query(command: &str) -> bool {
+    let header = command.split_whitespace().next().unwrap_or_default();
+    header.ends_with('?') && command.len() <= 200 && !command.contains([';', '\n', '\r'])
+}
+
+/// The first three parts of each address of this computer's hardware ports: the networks to scan.
+fn networks() -> Vec<[u8; 3]> {
+    let listed = Command::new("ip").args(["-4", "-o", "address", "show", "scope", "global"]).output();
+    let listed = listed.map(|output| String::from_utf8_lossy(&output.stdout).into_owned()).unwrap_or_default();
+    let mut found: Vec<[u8; 3]> = Vec::new();
+    for line in listed.lines() {
+        let mut words = line.split_whitespace().skip(1);
+        let (Some(port), Some(_family), Some(address)) = (words.next(), words.next(), words.next()) else { continue };
+        if !std::path::Path::new("/sys/class/net").join(port).join("device").exists() {
+            continue;
+        }
+        let Ok(address) = address.split('/').next().unwrap_or_default().parse::<Ipv4Addr>() else { continue };
+        let [first, second, third, _] = address.octets();
+        if !found.contains(&[first, second, third]) {
+            found.push([first, second, third]);
+        }
+    }
+    found
+}
+
+fn on_network() -> Vec<Value> {
+    let hosts: Vec<Ipv4Addr> = networks()
+        .into_iter()
+        .flat_map(|[first, second, third]| (1..255).map(move |last| Ipv4Addr::new(first, second, third, last)))
+        .collect();
+    let workers: Vec<_> = hosts
+        .chunks(8)
+        .map(|chunk| {
+            let chunk = chunk.to_vec();
+            thread::spawn(move || chunk.into_iter().flat_map(at_host).collect::<Vec<_>>())
+        })
+        .collect();
+    workers.into_iter().flat_map(|worker| worker.join().unwrap_or_default()).collect()
+}
+
+/// The instruments at one address: the instrument itself, or a gateway and what is on its bus.
+fn at_host(address: Ipv4Addr) -> Vec<Value> {
+    for port in SCPI_PORTS {
+        if let Ok(identity) = ask_socket(address, port, "*IDN?") {
+            return vec![entry(&identity, address, "scpi", port, "", "LAN")];
+        }
+    }
+    if connect(address, PORT_MAPPER, 600).is_err() {
+        return Vec::new();
+    }
+    let page = web_page(address, "/");
+    if page.contains("E5810") {
+        let mut found = vec![entry("Agilent,E5810,,", address, "gateway", 0, "", "LAN")];
+        for device in bus_addresses(&web_page(address, "/html/instrumentspage.html?whichbutton=find&timeout=2")) {
+            if let Ok(identity) = ask_bus(address, &device, "*IDN?") {
+                found.push(entry(&identity, address, "vxi11", 0, &device, "GPIB"));
+            }
+        }
+        return found;
+    }
+    ask_bus(address, "inst0", "*IDN?").map(|identity| vec![entry(&identity, address, "vxi11", 0, "inst0", "LAN")]).unwrap_or_default()
+}
+
+/// The `gpib<interface>,<address>` names in the options of the gateway's Find page.
+fn bus_addresses(page: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    for part in page.split("gpib").skip(1) {
+        let name: String = part.chars().take_while(|character| character.is_ascii_digit() || *character == ',').collect();
+        let mut numbers = name.split(',');
+        if let (Some(interface), Some(number), None) = (numbers.next(), numbers.next(), numbers.next()) {
+            let device = format!("gpib{interface},{number}");
+            if !interface.is_empty() && !number.is_empty() && !found.contains(&device) {
+                found.push(device);
+            }
+        }
+    }
+    found
+}
+
+/// One instrument of the list, from its `*IDN?` answer: maker, model, serial, firmware.
+fn entry(identity: &str, address: Ipv4Addr, link: &str, port: u16, device: &str, through: &str) -> Value {
+    let mut parts = identity.split(',').map(str::trim);
+    let mut next = || parts.next().unwrap_or_default().to_owned();
+    let (maker, model, serial, firmware) = (next(), next(), next(), next());
+    let identifier: String = format!("{address}-{device}").chars().map(|character| if character.is_ascii_alphanumeric() { character } else { '-' }).collect();
+    json!({ "id": identifier, "maker": maker, "model": model, "serial": serial, "firmware": firmware,
+            "host": address.to_string(), "link": link, "port": port, "device": device, "through": through })
+}
+
+/// The USB devices with a USBTMC (USB Test and Measurement Class) interface.
+fn on_usb() -> Vec<Value> {
+    let listed = crate::hardware::usb();
+    let devices = listed["devices"].as_array().cloned().unwrap_or_default();
+    devices
+        .iter()
+        .filter(|device| device["instrument"] == true)
+        .map(|device| {
+            json!({ "id": format!("usb-{}", device["port"].as_str().unwrap_or_default().replace('.', "-")), "maker": device["maker"],
+                    "model": device["name"], "serial": "", "firmware": "", "host": "", "link": "usb", "port": 0,
+                    "device": device["port"], "through": "USB" })
+        })
+        .collect()
+}
+
+fn connect(address: Ipv4Addr, port: u16, milliseconds: u64) -> Result<TcpStream, String> {
+    let target = SocketAddr::from((address, port));
+    let stream = TcpStream::connect_timeout(&target, Duration::from_millis(milliseconds)).map_err(|error| error.to_string())?;
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
+    Ok(stream)
+}
+
+fn ask_socket(address: Ipv4Addr, port: u16, command: &str) -> Result<String, String> {
+    let mut stream = connect(address, port, 600)?;
+    stream.write_all(format!("{command}\n").as_bytes()).map_err(|error| error.to_string())?;
+    let mut answer = Vec::new();
+    let mut piece = [0u8; 1024];
+    while !answer.ends_with(b"\n") && answer.len() < LARGEST_ANSWER {
+        match stream.read(&mut piece) {
+            Ok(0) | Err(_) => break,
+            Ok(count) => answer.extend_from_slice(&piece[..count]),
+        }
+    }
+    let answer = String::from_utf8_lossy(&answer).trim().to_owned();
+    if answer.is_empty() { Err("no answer".to_owned()) } else { Ok(answer) }
+}
+
+/// The page at `path` of the web server of `address`; empty with no answer.
+fn web_page(address: Ipv4Addr, path: &str) -> String {
+    let Ok(mut stream) = connect(address, 80, 1000) else { return String::new() };
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(60)));
+    if stream.write_all(format!("GET {path} HTTP/1.0\r\nHost: {address}\r\n\r\n").as_bytes()).is_err() {
+        return String::new();
+    }
+    let mut page = Vec::new();
+    let _ = stream.take(1 << 20).read_to_end(&mut page);
+    String::from_utf8_lossy(&page).into_owned()
+}
+
+/// Big-endian words, as XDR (External Data Representation) writes them.
+fn words(values: &[u32]) -> Vec<u8> {
+    values.iter().flat_map(|value| value.to_be_bytes()).collect()
+}
+
+/// A string of XDR: its length, its bytes, filled up to a whole word.
+fn text(value: &[u8]) -> Vec<u8> {
+    let mut written = words(&[value.len() as u32]);
+    written.extend_from_slice(value);
+    written.resize(4 + value.len().div_ceil(4) * 4, 0);
+    written
+}
+
+fn word(bytes: &[u8], index: usize) -> Result<u32, String> {
+    let part = bytes.get(index * 4..index * 4 + 4).ok_or("a short answer")?;
+    Ok(u32::from_be_bytes([part[0], part[1], part[2], part[3]]))
+}
+
+/// One remote procedure call; gives the result's bytes.
+fn call(stream: &mut TcpStream, program: u32, version: u32, procedure: u32, arguments: &[u8]) -> Result<Vec<u8>, String> {
+    let mut request = words(&[1, 0, 2, program, version, procedure, 0, 0, 0, 0]);
+    request.extend_from_slice(arguments);
+    let mut record = words(&[0x8000_0000 | request.len() as u32]);
+    record.extend(request);
+    stream.write_all(&record).map_err(|error| error.to_string())?;
+    let mut reply = Vec::new();
+    loop {
+        let mut marker = [0u8; 4];
+        stream.read_exact(&mut marker).map_err(|error| error.to_string())?;
+        let marker = u32::from_be_bytes(marker);
+        let length = (marker & 0x7FFF_FFFF) as usize;
+        if reply.len() + length > LARGEST_ANSWER {
+            return Err("too long an answer".to_owned());
+        }
+        let start = reply.len();
+        reply.resize(start + length, 0);
+        stream.read_exact(&mut reply[start..]).map_err(|error| error.to_string())?;
+        if marker & 0x8000_0000 != 0 {
+            break;
+        }
+    }
+    reply.get(24..).map(<[u8]>::to_vec).ok_or_else(|| "a short answer".to_owned())
+}
+
+/// Asks `command` of the VXI-11 device `device` at `address`.
+fn ask_bus(address: Ipv4Addr, device: &str, command: &str) -> Result<String, String> {
+    let mut mapper = connect(address, PORT_MAPPER, 1000)?;
+    let port = word(&call(&mut mapper, 100_000, 2, 3, &words(&[CORE_PROGRAM, 1, 6, 0]))?, 0)?;
+    let mut core = connect(address, u16::try_from(port).map_err(|_| "no VXI-11 port")?, 1000)?;
+    let mut arguments = words(&[1, 0, 0]);
+    arguments.extend(text(device.as_bytes()));
+    let made = call(&mut core, CORE_PROGRAM, 1, 10, &arguments)?;
+    if word(&made, 0)? != 0 {
+        return Err(format!("no link: VXI-11 error {}", word(&made, 0)?));
+    }
+    let link = word(&made, 1)?;
+    let mut arguments = words(&[link, 3000, 0, 8]);
+    arguments.extend(text(format!("{command}\n").as_bytes()));
+    let written = call(&mut core, CORE_PROGRAM, 1, 11, &arguments)?;
+    let read = call(&mut core, CORE_PROGRAM, 1, 12, &words(&[link, 4096, 3000, 0, 0, 0]))?;
+    let _ = call(&mut core, CORE_PROGRAM, 1, 23, &words(&[link]));
+    if word(&written, 0)? != 0 || word(&read, 0)? != 0 {
+        return Err("the instrument did not answer".to_owned());
+    }
+    let length = word(&read, 2)? as usize;
+    let data = read.get(12..12 + length).ok_or("a short answer")?;
+    Ok(String::from_utf8_lossy(data).trim().to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn only_queries_pass() {
+        assert!(super::is_query("*IDN?"));
+        assert!(super::is_query("MEASURE:VOLTAGE? CHANNEL1"));
+        assert!(!super::is_query("*RST"));
+        assert!(!super::is_query("*RST;*IDN?"));
+        assert!(!super::is_query("OUTPUT ON"));
+    }
+
+    #[test]
+    fn finds_bus_addresses() {
+        let page = "<option>COM1,488</option><option>gpib7,6</option><option>gpib7,16</option>";
+        assert_eq!(super::bus_addresses(page), ["gpib7,6", "gpib7,16"]);
+    }
+}

@@ -15,6 +15,7 @@ mod driver;
 mod drivers;
 mod transport;
 mod hardware;
+mod instruments;
 mod stacks;
 
 use serde_json::{json, Value};
@@ -68,10 +69,10 @@ fn header(name: &str, value: &str) -> Header {
     Header::from_bytes(name.as_bytes(), value.as_bytes()).expect("a plain header")
 }
 
-fn serve(request: Request) {
+fn serve(mut request: Request) {
     let origin = value_of(&request, "Origin").map(str::to_owned);
     let refused = !value_of(&request, "Host").is_some_and(is_loopback) || origin.as_deref().is_some_and(|origin| !origin_allowed(origin));
-    let (status, body) = if refused { (403, json!({ "error": "not from here" })) } else { answer(&request) };
+    let (status, body) = if refused { (403, json!({ "error": "not from here" })) } else { answer(&mut request) };
     let mut response: Response<Cursor<Vec<u8>>> = Response::from_string(body.to_string()).with_status_code(status);
     response.add_header(header("Content-Type", "application/json"));
     response.add_header(header("Cache-Control", "no-store"));
@@ -85,10 +86,31 @@ fn serve(request: Request) {
     let _ = request.respond(response);
 }
 
-fn answer(request: &Request) -> (u16, Value) {
+fn answer(request: &mut Request) -> (u16, Value) {
     let path = request.url().split('?').next().unwrap_or_default().trim_end_matches('/').to_owned();
     let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
-    match (request.method(), parts.as_slice()) {
+    match (request.method().clone(), parts.as_slice()) {
+        (Method::Get, ["api", "lab", "instruments"]) => (200, instruments::state()),
+        (Method::Post, ["api", "lab", "instruments", rest @ ..]) => {
+            if value_of(request, GUARD).is_none() {
+                return (403, json!({ "error": "the request header is missing" }));
+            }
+            match rest {
+                ["scan"] => {
+                    instruments::scan();
+                    (202, json!({ "asked": "scan" }))
+                }
+                [identifier, "query"] => {
+                    let mut command = String::new();
+                    let read = std::io::Read::read_to_string(&mut std::io::Read::take(request.as_reader(), 256), &mut command);
+                    match read.map_err(|error| error.to_string()).and_then(|_| instruments::query(identifier, &command)) {
+                        Ok(answered) => (200, json!({ "answer": answered })),
+                        Err(error) => (400, json!({ "error": error })),
+                    }
+                }
+                _ => (404, json!({ "error": "no such address" })),
+            }
+        }
         (Method::Options, _) => (200, json!({})),
         (Method::Get, ["api", "lab"]) => (200, docker::state()),
         (Method::Get, ["api", "lab", "stacks"]) => (200, json!({ "stacks": stacks::state() })),

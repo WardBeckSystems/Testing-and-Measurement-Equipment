@@ -15,3 +15,8 @@ cargo run --release --manifest-path LAB/manager/Cargo.toml    # http://127.0.0.1
 | `GET /api/lab/usb`, `/api/lab/ethernet`, `/api/lab/gpib` | what is plugged in |
 
 The instrument containers answer `/health` only: no instrument is driven yet.
+
+## Instruments
+
+`SCAN` in `LAB MANAGER` searches the local network (port 5025, 5555, VXI-11), an Agilent E5810 LAN/GPIB gateway and USB.
+Each instrument gets its own bucket. Queries only (ending in `?`): nothing changes a setting.
