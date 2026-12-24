@@ -36,7 +36,7 @@ fn switches_function(model: &str, message: &str) -> bool {
 /// Starts a snapshot, unless one runs.
 pub fn take(identifier: &str, model: String) -> Result<(), String> {
     let mut asked = HashSet::new();
-    let groups: Vec<(String, Vec<String>)> = crate::instruments::groups(identifier)?
+    let groups: Vec<(String, Vec<String>, Vec<String>)> = crate::instruments::groups(identifier)?
         .into_iter()
         .filter_map(|group| {
             let messages: Vec<&str> = group["messages"].as_array()?.iter().filter_map(Value::as_str).collect();
@@ -44,7 +44,9 @@ pub fn take(identifier: &str, model: String) -> Result<(), String> {
             if group["name"] == "GRAB" || messages.iter().any(|message| switches_function(&model, message)) || !asked.insert(messages.join(";")) {
                 return None;
             }
-            Some((group["name"].as_str()?.to_owned(), group["fields"].as_array().map(|fields| fields.iter().filter_map(Value::as_str).map(str::to_owned).collect()).unwrap_or_default()))
+            // the questions of the messages, in the order their answers come back
+            let questions = messages.iter().flat_map(|message| message.split(';')).filter(|part| part.contains('?')).map(str::to_owned).collect();
+            Some((group["name"].as_str()?.to_owned(), questions, group["fields"].as_array().map(|fields| fields.iter().filter_map(Value::as_str).map(str::to_owned).collect()).unwrap_or_default()))
         })
         .collect();
     if groups.is_empty() {
@@ -61,7 +63,7 @@ pub fn take(identifier: &str, model: String) -> Result<(), String> {
     let identifier = identifier.to_owned();
     thread::spawn(move || {
         let mut silent = 0;
-        for (name, fields) in groups {
+        for (name, questions, fields) in groups {
             let answer = crate::instruments::nab(&identifier, &name);
             silent = if answer.is_ok() { 0 } else { silent + 1 };
             let mut snapshots = all().lock().expect("the snapshots");
@@ -70,7 +72,8 @@ pub fn take(identifier: &str, model: String) -> Result<(), String> {
             if let Ok(answer) = answer {
                 for (index, value) in answer.split(';').enumerate() {
                     let field = fields.get(index).map(String::as_str).unwrap_or_default();
-                    snapshot.readings.push(json!({ "group": name, "name": field, "value": value }));
+                    let question = questions.get(index).map(String::as_str).unwrap_or_default();
+                    snapshot.readings.push(json!({ "group": name, "name": field, "question": question, "value": value }));
                 }
             }
             if silent >= MOST_SILENT {
