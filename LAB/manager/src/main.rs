@@ -16,6 +16,7 @@ mod drivers;
 mod transport;
 mod groups;
 mod hardware;
+mod puck;
 mod serial;
 mod instruments;
 mod stacks;
@@ -123,6 +124,7 @@ fn answer(request: &mut Request) -> (u16, Value) {
         (Method::Get, ["api", "lab", "usb"]) => (200, instruments::mark_adapters(hardware::usb())),
         (Method::Get, ["api", "lab", "ethernet"]) => (200, hardware::ethernet()),
         (Method::Get, ["api", "lab", "gpib"]) => (200, hardware::gpib()),
+        (Method::Get, ["api", "lab", "puck"]) => (200, puck::state()),
         (Method::Post, ["api", "lab", kind @ ("modules" | "stacks"), id, verb @ ("start" | "stop")]) => {
             if value_of(request, GUARD).is_none() {
                 return (403, json!({ "error": "the request header is missing" }));

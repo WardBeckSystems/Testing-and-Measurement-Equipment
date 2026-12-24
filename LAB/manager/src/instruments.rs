@@ -60,7 +60,8 @@ pub fn mark_adapters(mut usb: Value) -> Value {
     for device in usb["devices"].as_array_mut().into_iter().flatten() {
         // the line's folder stands below the interface `<port>:<configuration>.<number>` of its device
         let interface = format!("/{}:", device["port"].as_str().unwrap_or_default());
-        if lines.iter().any(|line| line.contains(&interface)) {
+        let puck = crate::puck::find().is_some_and(|(_, name)| device["name"].as_str().is_some_and(|product| !product.is_empty() && name.contains(product)));
+        if puck || lines.iter().any(|line| line.contains(&interface)) {
             device["instrument"] = Value::Bool(true);
         }
     }
@@ -80,6 +81,10 @@ pub fn scan() {
         let mut found = on_network();
         found.extend(on_usb());
         found.extend(on_serial());
+        if let Some((node, name)) = crate::puck::find() {
+            found.push(json!({ "id": "puck", "maker": "3Dconnexion", "model": name.trim_start_matches("3Dconnexion "), "serial": "", "firmware": "",
+                               "host": "", "link": "puck", "port": 0, "device": node.to_string_lossy(), "through": "USB" }));
+        }
         found.sort_by_key(|instrument| instrument["id"].as_str().unwrap_or_default().to_owned());
         let file = saved_file();
         if let Some(folder) = file.parent() {
