@@ -120,7 +120,7 @@ fn answer(request: &mut Request) -> (u16, Value) {
         (Method::Options, _) => (200, json!({})),
         (Method::Get, ["api", "lab"]) => (200, docker::state()),
         (Method::Get, ["api", "lab", "stacks"]) => (200, json!({ "stacks": stacks::state() })),
-        (Method::Get, ["api", "lab", "usb"]) => (200, hardware::usb()),
+        (Method::Get, ["api", "lab", "usb"]) => (200, instruments::mark_adapters(hardware::usb())),
         (Method::Get, ["api", "lab", "ethernet"]) => (200, hardware::ethernet()),
         (Method::Get, ["api", "lab", "gpib"]) => (200, hardware::gpib()),
         (Method::Post, ["api", "lab", kind @ ("modules" | "stacks"), id, verb @ ("start" | "stop")]) => {

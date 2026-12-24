@@ -44,6 +44,29 @@ pub fn state() -> Value {
     json!({ "scanning": state.scanning, "scanned": state.scanned, "instruments": state.instruments })
 }
 
+/// Marks each USB device that carries a serial line on which the last scan found an instrument.
+pub fn mark_adapters(mut usb: Value) -> Value {
+    let lines: Vec<String> = {
+        let state = shared().lock().expect("the instrument list");
+        state
+            .instruments
+            .iter()
+            .filter(|instrument| instrument["link"] == "serial")
+            .filter_map(|instrument| std::fs::canonicalize(instrument["device"].as_str()?).ok())
+            .filter_map(|line| std::fs::canonicalize(std::path::Path::new("/sys/class/tty").join(line.file_name()?).join("device")).ok())
+            .map(|folder| folder.to_string_lossy().into_owned())
+            .collect()
+    };
+    for device in usb["devices"].as_array_mut().into_iter().flatten() {
+        // the line's folder stands below the interface `<port>:<configuration>.<number>` of its device
+        let interface = format!("/{}:", device["port"].as_str().unwrap_or_default());
+        if lines.iter().any(|line| line.contains(&interface)) {
+            device["instrument"] = Value::Bool(true);
+        }
+    }
+    usb
+}
+
 /// Starts a scan in the background, unless one runs.
 pub fn scan() {
     {
