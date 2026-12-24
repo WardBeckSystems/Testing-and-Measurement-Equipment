@@ -25,7 +25,7 @@ const PORT: u16 = 8791;
 /// The header a request that changes something must carry.
 const GUARD: &str = "X-Lab-Manager";
 /// The pages that may use the API, besides pages of this computer.
-const ORIGINS: [&str; 3] = ["https://xtm.wbsps.ca", "https://wbsps.ca", "https://apk.audio"];
+const ORIGINS: [&str; 4] = ["https://xtm.wbsps.ca", "https://wbsps.ca", "https://ward-beck.ca", "https://apk.audio"];
 
 fn main() {
     if std::env::args().nth(1).as_deref() == Some("instrument") {
