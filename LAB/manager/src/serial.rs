@@ -8,8 +8,9 @@ use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant};
 
-/// The frames tried, as `stty` words: seven bits with even parity (the factory setting), then eight with none.
-pub const FRAMES: [(&str, [&str; 4]); 2] = [("7E2", ["cs7", "parenb", "-parodd", "cstopb"]), ("8N2", ["cs8", "-parenb", "-parodd", "cstopb"])];
+/// The line as a 34401A leaves the factory: seven bits, even parity, two stop bits, XON/XOFF flow. No ladder of other
+/// settings: a wrong one is a command error to the meter, and it beeps. `-hupcl`: closing does not drop DTR.
+const LINE: [&str; 7] = ["cs7", "parenb", "-parodd", "cstopb", "ixon", "ixoff", "-hupcl"];
 
 /// One conversation at a time on the serial lines.
 static TURN: Mutex<()> = Mutex::new(());
@@ -31,9 +32,8 @@ pub fn ports() -> Vec<(String, u16)> {
 }
 
 /// Sets the line, a read giving up after half a second of silence.
-fn set_line(path: &str, frame: &str) -> Result<File, String> {
-    let words = FRAMES.iter().find(|(name, _)| *name == frame).ok_or("no such frame")?.1;
-    let set = Command::new("stty").args(["-F", path, "9600", "raw", "-echo", "clocal", "cread", "min", "0", "time", "5"]).args(words).status();
+fn set_line(path: &str) -> Result<File, String> {
+    let set = Command::new("stty").args(["-F", path, "9600", "raw", "-echo", "clocal", "cread", "min", "0", "time", "5"]).args(LINE).status();
     if !set.is_ok_and(|status| status.success()) {
         return Err("the serial port cannot be set: is it in use, and are you in the group dialout?".to_owned());
     }
@@ -54,9 +54,9 @@ fn read_line(line: &mut File, milliseconds: u64) -> String {
 }
 
 /// Asks `command` of the meter on `path`.
-pub fn ask(path: &str, frame: &str, command: &str, milliseconds: u64) -> Result<String, String> {
+pub fn ask(path: &str, command: &str, milliseconds: u64) -> Result<String, String> {
     let _turn = TURN.lock().map_err(|_| "the serial lines are not free")?;
-    let mut line = set_line(path, frame)?;
+    let mut line = set_line(path)?;
     let mut say = |line: &mut File, words: &str| line.write_all(format!("{words}\n").as_bytes()).map_err(|error| error.to_string());
     say(&mut line, "SYST:REM")?;
     thread::sleep(Duration::from_millis(300));
@@ -65,4 +65,37 @@ pub fn ask(path: &str, frame: &str, command: &str, milliseconds: u64) -> Result<
     say(&mut line, "SYST:LOC")?;
     thread::sleep(Duration::from_millis(200));
     if answer.is_empty() { Err("no answer".to_owned()) } else { Ok(answer) }
+}
+
+/// The name the person gave the adapter of `path`: `alias` of the section of `aliases.ini` (in the host's settings
+/// folder, the format of APK.plugin.protocol.SERIAL_COM) whose title ends with the adapter's serial number.
+pub fn alias(path: &str) -> String {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let text = std::fs::read_to_string(format!("{home}/.config/test-equipment-host/aliases.ini")).unwrap_or_default();
+    alias_in(&text, path)
+}
+
+fn alias_in(text: &str, path: &str) -> String {
+    let mut ours = false;
+    for line in text.lines().map(str::trim) {
+        if let Some(title) = line.strip_prefix("[port:").and_then(|title| title.strip_suffix(']')) {
+            let serial = title.rsplit(':').next().unwrap_or_default();
+            ours = !serial.is_empty() && path.contains(&format!("_{serial}-"));
+        } else if let Some((key, value)) = line.split_once('=') {
+            if ours && key.trim() == "alias" {
+                return value.trim().to_owned();
+            }
+        }
+    }
+    String::new()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn finds_the_adapter_by_its_serial_number() {
+        let aliases = "[port:usb:067b:23a3:ABC1]\nalias = TOP RIGHT\n[port:byid:other]\nalias = OTHER\n";
+        assert_eq!(super::alias_in(aliases, "/dev/serial/by-id/usb-Prolific_ABC1-if00-port0"), "TOP RIGHT");
+        assert_eq!(super::alias_in(aliases, "/dev/serial/by-id/usb-Prolific_XYZ-if00-port0"), "");
+    }
 }

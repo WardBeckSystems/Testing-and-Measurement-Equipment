@@ -25,4 +25,5 @@ Each instrument gets its own bucket. Queries only (ending in `?`): nothing chang
 [APK.plugin.instruments.VISA](https://github.com/LikeDotAudio/APK.plugin.instruments.VISA), which `install.sh` fetches into
 `~/.config/test-equipment-host/visa`. Self-test and calibration commands are never sent.
 
-Serial meters (34401A): `SCAN` sends `SYST:REM`, `*IDN?`, `SYST:LOC` at 9600 7E2, then 8N2, to every USB serial port.
+Serial meters (34401A, 9600 7E2 XON/XOFF): `SCAN` sends `SYST:REM`, `*IDN?`, `SYST:LOC` to every USB serial port. Name an
+adapter in `~/.config/test-equipment-host/aliases.ini`, the format of APK.plugin.protocol.SERIAL_COM.
