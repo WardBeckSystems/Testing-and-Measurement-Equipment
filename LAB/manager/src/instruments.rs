@@ -18,6 +18,8 @@ const PORT_MAPPER: u16 = 111;
 const CORE_PROGRAM: u32 = 0x0607AF;
 /// The most an answer may be, in bytes.
 const LARGEST_ANSWER: usize = 65536;
+/// The most scans that may miss an instrument before the list drops it.
+const MOST_MISSES: u64 = 2;
 
 struct State {
     scanning: bool,
@@ -51,7 +53,7 @@ pub fn mark_adapters(mut usb: Value) -> Value {
         state
             .instruments
             .iter()
-            .filter(|instrument| instrument["link"] == "serial")
+            .filter(|instrument| instrument["link"] == "serial" && instrument["missed"].as_u64().unwrap_or(0) == 0)
             .filter_map(|instrument| std::fs::canonicalize(instrument["device"].as_str()?).ok())
             .filter_map(|line| std::fs::canonicalize(std::path::Path::new("/sys/class/tty").join(line.file_name()?).join("device")).ok())
             .map(|folder| folder.to_string_lossy().into_owned())
@@ -85,6 +87,9 @@ pub fn scan() {
             found.push(json!({ "id": "puck", "maker": "3Dconnexion", "model": name.trim_start_matches("3Dconnexion "), "serial": "", "firmware": "",
                                "host": "", "link": "puck", "port": 0, "device": node.to_string_lossy(), "through": "USB" }));
         }
+        // the scan is the only writer of the list, and only one runs at a time
+        let before = shared().lock().expect("the instrument list").instruments.clone();
+        let mut found = with_missed(&before, found);
         found.sort_by_key(|instrument| instrument["id"].as_str().unwrap_or_default().to_owned());
         let file = saved_file();
         if let Some(folder) = file.parent() {
@@ -94,6 +99,28 @@ pub fn scan() {
         let mut state = shared().lock().expect("the instrument list");
         *state = State { scanning: false, scanned: true, instruments: found };
     });
+}
+
+/// The list after a scan: what was found, with `missed` 0, and what an earlier scan listed and this one did not find, with
+/// `missed` counting the scans since it answered. Why: the bench shows the first miss in yellow and the second in red; the
+/// third drops the instrument from the list.
+fn with_missed(before: &[Value], mut found: Vec<Value>) -> Vec<Value> {
+    for instrument in &mut found {
+        instrument["missed"] = json!(0);
+    }
+    for earlier in before {
+        if found.iter().any(|instrument| instrument["id"] == earlier["id"]) {
+            continue;
+        }
+        let missed = earlier["missed"].as_u64().unwrap_or(0) + 1;
+        if missed > MOST_MISSES {
+            continue;
+        }
+        let mut lost = earlier.clone();
+        lost["missed"] = json!(missed);
+        found.push(lost);
+    }
+    found
 }
 
 /// Asks the instrument `identifier` one query.
@@ -401,6 +428,21 @@ fn ask_bus(address: Ipv4Addr, device: &str, command: &str) -> Result<String, Str
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_missed_instrument_counts_up_and_then_leaves_the_list() {
+        let both = super::with_missed(&[], vec![serde_json::json!({ "id": "first" }), serde_json::json!({ "id": "second" })]);
+        let once = super::with_missed(&both, vec![serde_json::json!({ "id": "first" })]);
+        let twice = super::with_missed(&once, vec![serde_json::json!({ "id": "first" })]);
+        let back = super::with_missed(&twice, vec![serde_json::json!({ "id": "second" }), serde_json::json!({ "id": "first" })]);
+        let missed = |list: &[serde_json::Value], id: &str| list.iter().find(|instrument| instrument["id"] == id).expect("listed")["missed"].as_u64();
+        assert_eq!(missed(&once, "second"), Some(1));
+        assert_eq!(missed(&twice, "second"), Some(2));
+        assert_eq!(missed(&twice, "first"), Some(0));
+        assert_eq!(missed(&back, "second"), Some(0));
+        let dropped = super::with_missed(&twice, vec![serde_json::json!({ "id": "first" })]);
+        assert!(dropped.iter().all(|instrument| instrument["id"] == "first"));
+    }
+
     #[test]
     fn only_queries_pass() {
         assert!(super::is_query("*IDN?"));
