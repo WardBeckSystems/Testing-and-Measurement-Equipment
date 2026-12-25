@@ -29,8 +29,9 @@ use tiny_http::{Header, Method, Request, Response, Server};
 const PORT: u16 = 8791;
 /// The header a request that changes something must carry.
 const GUARD: &str = "X-Lab-Manager";
-/// The pages that may use the API, besides pages of this computer.
-const ORIGINS: [&str; 4] = ["https://xtm.wbsps.ca", "https://wbsps.ca", "https://ward-beck.ca", "https://apk.audio"];
+/// The pages that may use the API, besides pages of this computer: the addresses that serve the console, which carries the
+/// lab's face. A page that has no lab face has no place here: any script on a listed origin can drive the bench.
+const ORIGINS: [&str; 3] = ["https://xtm.wbsps.ca", "https://wbsps.ca", "https://ward-beck.ca"];
 
 fn main() {
     if std::env::args().nth(1).as_deref() == Some("instrument") {
@@ -153,6 +154,10 @@ mod tests {
     fn only_this_computer_and_the_console() {
         assert!(origin_allowed("https://xtm.wbsps.ca"));
         assert!(origin_allowed("http://127.0.0.1:8467"));
+        assert!(origin_allowed("https://wbsps.ca"));
+        assert!(origin_allowed("https://ward-beck.ca"));
+        assert!(!origin_allowed("https://apk.audio"));
+        assert!(!origin_allowed("https://wardbecksystems.github.io"));
         assert!(!origin_allowed("https://example.com"));
         assert!(!origin_allowed("http://localhost.example.com"));
         assert!(is_loopback("localhost:8791"));
