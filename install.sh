@@ -47,7 +47,7 @@ done
 
 echo "This will:"
 [ ${#missing[@]} -eq 0 ] || echo "  • install the packages (sudo): ${missing[*]}"
-echo "  • fetch the instrument command files into ~/.config/test-equipment-host/visa"
+echo "  • fetch the instrument command files, at their pinned commits, into ~/.config/test-equipment-host/visa"
 echo "  • build the host in $folder and start it at every login (user service test-equipment-host)"
 if [ "$gpib" = yes ]; then
   if [ "$kernel_modules" = yes ]; then echo "  • build linux-gpib $gpib_version kernel modules and install them (sudo)"; fi
@@ -64,7 +64,7 @@ fi
 # A clone updates itself; a downloaded archive is updated by downloading it again
 if [ -d "$folder/.git" ]; then git -C "$folder" pull --ff-only || echo "• not updated from GitHub: building what is here"; fi
 
-cargo build --release --manifest-path "$folder/LAB/manager/Cargo.toml"
+cargo build --release --locked --manifest-path "$folder/LAB/manager/Cargo.toml"
 service_folder="$HOME/.config/systemd/user"
 mkdir -p "$service_folder"
 cat > "$service_folder/test-equipment-host.service" <<SERVICE
@@ -82,13 +82,19 @@ systemctl --user daemon-reload
 systemctl --user enable test-equipment-host.service
 systemctl --user restart test-equipment-host.service
 
-# The command files of each family of instrument
+# The command files of each family of instrument, at the commits LAB/visa-commands.pinned names.
+# The list is read after the update above, so a newer pin takes effect in this same run.
 commands="$HOME/.config/test-equipment-host/visa"
 mkdir -p "$commands"
-for family in Oscilloscope Generator Power Load LCR DMM Spectrum Counter VNA DAQ SMU Distortion Router TestSet; do
-  if [ -d "$commands/$family/.git" ]; then git -C "$commands/$family" pull --ff-only --quiet || echo "• $family commands not updated"
-  else git clone --quiet --depth 1 "https://github.com/LikeDotAudio/APK.plugin.instruments.VISA.$family.git" "$commands/$family" || echo "• $family commands not fetched"; fi
-done
+while read -r family commit; do
+  case "$family" in ''|'#'*) continue ;; esac
+  clone="$commands/$family"
+  address="https://github.com/LikeDotAudio/APK.plugin.instruments.VISA.$family.git"
+  if [ -d "$clone/.git" ] && [ "$(git -C "$clone" rev-parse HEAD 2>/dev/null)" = "$commit" ]; then continue; fi
+  if ! { git init --quiet "$clone" && git -C "$clone" fetch --quiet --depth 1 "$address" "$commit" && git -C "$clone" checkout --quiet --detach "$commit"; }; then
+    echo "• $family commands not fetched at their pinned commit"
+  fi
+done < "$folder/LAB/visa-commands.pinned"
 
 if [ "$gpib" = yes ]; then
   work="$(mktemp -d)"

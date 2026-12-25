@@ -1,0 +1,17 @@
+# The instrument command files install.sh fetches: each family of instrument, at one reviewed commit of
+# github.com/LikeDotAudio/APK.plugin.instruments.VISA.<family>.
+# To move a pin: read what changed there, then put the new full commit hash here.
+Oscilloscope 18ecbf9c8630df205c0d2c5f3ff74ccf4e64bcf1
+Generator b8dfd0909581fe0139cdd9b0782ca25acdc0d34e
+Power 2a6bc3595e4a986be3586a72fd1166a9bc862c62
+Load 9bebd5244e562a4feec04bb3039773ec5aef7a2d
+LCR 546f0e0bfdaa94450b00b7dd76d649fb04b65bb6
+DMM 2e72af0ab021718a978112bac204649942c6c38d
+Spectrum eff27988c0e73b883968ef65b9909919be1b8478
+Counter 1372a9bbd8f490ecadc551f605437dad7db6a831
+VNA 7a19d06d9a2db2487c0e0441631a6579b0d9d483
+DAQ 239dcdca37ac3eb44e2b08cd5c04fb67180eb3bd
+SMU a3e22ead3fdea056da6b8a98067fa1f2925a97d1
+Distortion b7d5b3a4230d90987fb27796a748e418cd4a6e41
+Router 792f644b33c5cd69872d9e06ec18b07036664dad
+TestSet 73ff4a6a1bc80a984a294e9f2126becb54d15f06
