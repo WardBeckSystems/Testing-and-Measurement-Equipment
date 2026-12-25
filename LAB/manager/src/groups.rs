@@ -20,6 +20,17 @@ fn file_of(folder: &Path, model: &str) -> Option<PathBuf> {
     std::fs::read_dir(folder).ok()?.flatten().map(|family| family.path().join(model).join(format!("{model}.api.json"))).find(|file| file.is_file())
 }
 
+/// The family of the model's command file: `DMM` (Digital Multimeter), `Oscilloscope` and so on; empty with no file. A
+/// folder named after its repository (`APK.plugin.instruments.VISA.DMM`) gives the same word.
+pub fn family_of(model: &str) -> String {
+    family_in(&folder(), model)
+}
+
+fn family_in(folder: &Path, model: &str) -> String {
+    let family = file_of(folder, model).and_then(|file| Some(file.parent()?.parent()?.file_name()?.to_string_lossy().into_owned()));
+    family.map(|name| name.rsplit('.').next().unwrap_or_default().to_owned()).unwrap_or_default()
+}
+
 /// Fills each `<argument>` of `message`: the channel the group's name ends with, else the first value listed.
 fn filled(message: &str, name: &str, values: &[&str]) -> Option<String> {
     let channel = name.rsplit_once("CH").map(|(_, number)| format!("CHAN{number}"));
@@ -49,7 +60,7 @@ pub fn of_model(model: &str) -> Vec<Value> {
     read.and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok()).map(|file| groups_in(&file)).unwrap_or_default()
 }
 
-fn groups_in(file: &Value) -> Vec<Value> {
+pub(crate) fn groups_in(file: &Value) -> Vec<Value> {
     let Some(entries) = file["endpoints"]["nab"].as_object() else { return Vec::new() };
     let mut groups: Vec<Value> = entries
         .iter()
@@ -75,6 +86,19 @@ fn groups_in(file: &Value) -> Vec<Value> {
 #[cfg(test)]
 mod tests {
     use serde_json::json;
+
+    #[test]
+    fn the_family_is_the_folder_of_the_command_file() {
+        let folder = std::env::temp_dir().join(format!("families-{}", std::process::id()));
+        for (family, model) in [("DMM", "34401A"), ("APK.plugin.instruments.VISA.SMU", "2400")] {
+            std::fs::create_dir_all(folder.join(family).join(model)).expect("a folder");
+            std::fs::write(folder.join(family).join(model).join(format!("{model}.api.json")), "{}").expect("a file");
+        }
+        assert_eq!(super::family_in(&folder, "34401A"), "DMM");
+        assert_eq!(super::family_in(&folder, "2400"), "SMU");
+        assert_eq!(super::family_in(&folder, "no such model"), "");
+        std::fs::remove_dir_all(folder).expect("removed");
+    }
 
     #[test]
     fn the_biggest_group_goes_out_in_pieces_and_self_tests_stay_in() {
