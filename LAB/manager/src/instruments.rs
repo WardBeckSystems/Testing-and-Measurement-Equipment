@@ -3,11 +3,12 @@
 //! an Agilent E5810 gateway, and on USB (Universal Serial Bus). A scan only asks; queries only (ending in `?`).
 
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::path::PathBuf;
 use std::process::Command;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::Duration;
 
@@ -188,6 +189,9 @@ fn send(identifier: &str, command: &str) -> Result<String, String> {
     let address: Ipv4Addr = instrument["host"].as_str().unwrap_or_default().parse().map_err(|_| "queries over USB are not written yet")?;
     match instrument["link"].as_str().unwrap_or_default() {
         "scpi" => {
+            // one question at a time to each instrument: many take one connection only
+            let turn = turn_of(address);
+            let _turn = turn.lock().map_err(|_| "the instrument is not free")?;
             let port = instrument["port"].as_u64().unwrap_or(5025) as u16;
             ask_socket(address, port, command).or_else(|_| {
                 thread::sleep(Duration::from_millis(300));
@@ -202,6 +206,13 @@ fn send(identifier: &str, command: &str) -> Result<String, String> {
         }
         _ => Err("this one takes no queries".to_owned()),
     }
+}
+
+/// The turn of the instrument at `address`. Why: requests are answered side by side (main.rs), and one instrument's
+/// questions still go one after another, while another instrument's do not wait.
+fn turn_of(address: Ipv4Addr) -> Arc<Mutex<()>> {
+    static TURNS: Mutex<BTreeMap<Ipv4Addr, Arc<Mutex<()>>>> = Mutex::new(BTreeMap::new());
+    TURNS.lock().expect("the turns").entry(address).or_default().clone()
 }
 
 /// Tells if a header starts a self-test or a calibration: written like a query, and more than a question.
@@ -465,6 +476,14 @@ mod tests {
         assert_eq!(missed(&back, "second"), Some(0));
         let dropped = super::with_missed(&twice, vec![serde_json::json!({ "id": "first" })]);
         assert!(dropped.iter().all(|instrument| instrument["id"] == "first"));
+    }
+
+    #[test]
+    fn one_instrument_takes_turns_and_another_does_not_wait() {
+        let first = super::turn_of("192.0.2.1".parse().unwrap());
+        let _held = first.lock().unwrap();
+        assert!(super::turn_of("192.0.2.1".parse().unwrap()).try_lock().is_err());
+        assert!(super::turn_of("192.0.2.2".parse().unwrap()).try_lock().is_ok());
     }
 
     #[test]

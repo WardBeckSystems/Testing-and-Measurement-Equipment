@@ -24,6 +24,7 @@ mod stacks;
 
 use serde_json::{json, Value};
 use std::io::Cursor;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use tiny_http::{Header, Method, Request, Response, Server};
 
 const PORT: u16 = 8791;
@@ -40,8 +41,38 @@ fn main() {
     }
     let server = Server::http(("127.0.0.1", PORT)).expect("the lab manager port is taken");
     println!("test-equipment-host on http://127.0.0.1:{PORT}/api/lab");
+    listen(&server);
+}
+
+/// The most requests answered at once. One more is told to come back.
+const MOST_AT_ONCE: usize = 64;
+
+/// Answers each request of `server` on a thread of its own.
+///
+/// Why: a slow instrument (seconds for a meter on a serial line, longer on a GPIB (General Purpose Interface Bus)
+/// gateway) must hold only the request that asked for it. What has to go one at a time takes its turn where it is
+/// used: the serial lines (serial.rs), the gateway's bus (instruments.rs), the names file.
+fn listen(server: &Server) {
+    static IN_HAND: AtomicUsize = AtomicUsize::new(0);
+    /// Counts one request while its thread lives, also when the thread stops by a panic.
+    struct Counted;
+    impl Drop for Counted {
+        fn drop(&mut self) {
+            IN_HAND.fetch_sub(1, Ordering::SeqCst);
+        }
+    }
     for request in server.incoming_requests() {
-        serve(request);
+        if IN_HAND.fetch_add(1, Ordering::SeqCst) >= MOST_AT_ONCE {
+            let _counted = Counted;
+            let _ = request.respond(Response::from_string(json!({ "error": "busy" }).to_string()).with_status_code(503));
+            continue;
+        }
+        let counted = Counted;
+        // A thread that cannot start drops the request (the page asks again) and its count.
+        let _ = std::thread::Builder::new().name("lab-request".into()).spawn(move || {
+            let _counted = counted;
+            serve(request);
+        });
     }
 }
 
@@ -153,6 +184,26 @@ fn answer(request: &mut Request) -> (u16, Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A request that is still being read (as one that waits for a slow instrument) does not hold the next one.
+    #[test]
+    fn a_waiting_request_holds_no_other() {
+        use std::io::{Read, Write};
+        use std::net::TcpStream;
+        let server = Server::http(("127.0.0.1", 0)).expect("a free port");
+        let address = server.server_addr().to_ip().expect("an address");
+        std::thread::spawn(move || listen(&server));
+        let mut waiting = TcpStream::connect(address).expect("connect");
+        // A body that is promised and never comes: its thread stays in the read.
+        write!(waiting, "POST /api/lab/instruments/none/query HTTP/1.1\r\nHost: 127.0.0.1\r\n{GUARD}: 1\r\nContent-Length: 5000\r\n\r\n").expect("send");
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        let mut second = TcpStream::connect(address).expect("connect");
+        second.set_read_timeout(Some(std::time::Duration::from_secs(5))).expect("a time limit");
+        write!(second, "GET /api/lab/nothing HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n").expect("send");
+        let mut answer = String::new();
+        second.read_to_string(&mut answer).expect("answered while the first still waits");
+        assert!(answer.starts_with("HTTP/1.1 404"), "{answer}");
+    }
 
     #[test]
     fn only_this_computer_and_the_console() {
