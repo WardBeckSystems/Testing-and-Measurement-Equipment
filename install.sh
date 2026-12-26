@@ -47,6 +47,10 @@ done
 
 echo "This will:"
 [ ${#missing[@]} -eq 0 ] || echo "  • install the packages (sudo): ${missing[*]}"
+rule=70-test-equipment-serial.rules
+new_rule=no
+cmp -s "$folder/LAB/$rule" "/etc/udev/rules.d/$rule" || new_rule=yes
+[ "$new_rule" = no ] || echo "  • tell ModemManager to leave the USB serial adapters alone (sudo, /etc/udev/rules.d/$rule)"
 echo "  • fetch the instrument command files, at their pinned commits, into ~/.config/test-equipment-host/visa"
 echo "  • build the host in $folder and start it at every login (user service test-equipment-host)"
 if [ "$gpib" = yes ]; then
@@ -62,9 +66,21 @@ fi
 [ ${#missing[@]} -eq 0 ] || sudo apt-get install -y "${missing[@]}"
 
 # A clone updates itself; a downloaded archive is updated by downloading it again
-if [ -d "$folder/.git" ]; then git -C "$folder" pull --ff-only || echo "• not updated from GitHub: building what is here"; fi
+if [ -d "$folder/.git" ]; then
+  # An earlier build may have rewritten the lock file; with the manifest untouched that is all the change can be
+  if git -C "$folder" diff --quiet -- LAB/manager/Cargo.toml; then git -C "$folder" checkout --quiet -- LAB/manager/Cargo.lock; fi
+  git -C "$folder" pull --ff-only || echo "• not updated from GitHub: building what is here"
+fi
 
-cargo build --release --locked --manifest-path "$folder/LAB/manager/Cargo.toml"
+# Built from the root folder: cargo takes settings from the folders above where it runs, and a `[patch]` there (a clone
+# inside another Rust workspace) would rewrite the lock file and stop a --locked build
+(cd / && cargo build --release --locked --manifest-path "$folder/LAB/manager/Cargo.toml")
+
+if [ "$new_rule" = yes ] && [ -e "$folder/LAB/$rule" ]; then
+  sudo install -m 0644 "$folder/LAB/$rule" "/etc/udev/rules.d/$rule"
+  sudo udevadm control --reload
+  sudo udevadm trigger --subsystem-match=usb --subsystem-match=tty --action=change
+fi
 service_folder="$HOME/.config/systemd/user"
 mkdir -p "$service_folder"
 cat > "$service_folder/test-equipment-host.service" <<SERVICE
@@ -82,19 +98,8 @@ systemctl --user daemon-reload
 systemctl --user enable test-equipment-host.service
 systemctl --user restart test-equipment-host.service
 
-# The command files of each family of instrument, at the commits LAB/visa-commands.pinned names.
 # The list is read after the update above, so a newer pin takes effect in this same run.
-commands="$HOME/.config/test-equipment-host/visa"
-mkdir -p "$commands"
-while read -r family commit; do
-  case "$family" in ''|'#'*) continue ;; esac
-  clone="$commands/$family"
-  address="https://github.com/LikeDotAudio/APK.plugin.instruments.VISA.$family.git"
-  if [ -d "$clone/.git" ] && [ "$(git -C "$clone" rev-parse HEAD 2>/dev/null)" = "$commit" ]; then continue; fi
-  if ! { git init --quiet "$clone" && git -C "$clone" fetch --quiet --depth 1 "$address" "$commit" && git -C "$clone" checkout --quiet --detach "$commit"; }; then
-    echo "• $family commands not fetched at their pinned commit"
-  fi
-done < "$folder/LAB/visa-commands.pinned"
+bash "$folder/LAB/fetch-commands.sh" "$HOME/.config/test-equipment-host/visa"
 
 if [ "$gpib" = yes ]; then
   work="$(mktemp -d)"

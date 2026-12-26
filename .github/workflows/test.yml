@@ -1,0 +1,29 @@
+name: Test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the installer and the udev rules
+        run: |
+          bash -n install.sh LAB/fetch-commands.sh
+          bash install.sh --dry-run --no-gpib
+          udevadm verify LAB/70-test-equipment-serial.rules
+      - name: Fetch the pinned instrument command files
+        run: |
+          bash LAB/fetch-commands.sh "$RUNNER_TEMP/visa"
+          for family in $(grep -v '^#' LAB/visa-commands.pinned | cut -d ' ' -f 1); do test -d "$RUNNER_TEMP/visa/$family/.git"; done
+      - name: Test the host over every model
+        env:
+          TEST_EQUIPMENT_COMMANDS: ${{ runner.temp }}/visa
+        run: cargo test --locked --manifest-path LAB/manager/Cargo.toml
+      - name: The build leaves the clone clean
+        run: git diff --exit-code

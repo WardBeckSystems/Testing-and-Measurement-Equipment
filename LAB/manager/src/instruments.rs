@@ -91,14 +91,38 @@ pub fn scan() {
         let before = shared().lock().expect("the instrument list").instruments.clone();
         let mut found = with_missed(&before, found);
         found.sort_by_key(|instrument| instrument["id"].as_str().unwrap_or_default().to_owned());
-        let file = saved_file();
-        if let Some(folder) = file.parent() {
-            let _ = std::fs::create_dir_all(folder);
-        }
-        let _ = std::fs::write(&file, serde_json::to_vec(&found).unwrap_or_default());
         let mut state = shared().lock().expect("the instrument list");
+        // a name given while the scan ran stands
+        for instrument in found.iter_mut().filter(|instrument| instrument["link"] == "serial") {
+            instrument["alias"] = json!(crate::serial::alias(instrument["device"].as_str().unwrap_or_default()));
+        }
+        save(&found);
         *state = State { scanning: false, scanned: true, instruments: found };
     });
+}
+
+/// Keeps the list for the host's next start.
+fn save(instruments: &[Value]) {
+    let file = saved_file();
+    if let Some(folder) = file.parent() {
+        let _ = std::fs::create_dir_all(folder);
+    }
+    let _ = std::fs::write(&file, serde_json::to_vec(instruments).unwrap_or_default());
+}
+
+/// Names the serial instrument `identifier`: written to `aliases.ini` for its adapter, and shown at once.
+pub fn rename(identifier: &str, name: &str) -> Result<String, String> {
+    let instrument = listed(identifier)?;
+    if instrument["link"] != "serial" {
+        return Err("only a meter on a serial line can be named".to_owned());
+    }
+    let written = crate::serial::set_alias(instrument["device"].as_str().unwrap_or_default(), name)?;
+    let mut state = shared().lock().expect("the instrument list");
+    for listed in state.instruments.iter_mut().filter(|listed| listed["id"] == identifier) {
+        listed["alias"] = json!(written);
+    }
+    save(&state.instruments);
+    Ok(written)
 }
 
 /// The list after a scan: what was found, with `missed` 0, and what an earlier scan listed and this one did not find, with

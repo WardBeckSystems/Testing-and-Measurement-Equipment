@@ -15,6 +15,8 @@ struct Snapshot {
     done: usize,
     total: usize,
     readings: Vec<Value>,
+    /// Why the last snapshot gave up before its end; empty when it did not.
+    stopped: String,
 }
 
 fn all() -> &'static Mutex<HashMap<String, Snapshot>> {
@@ -25,7 +27,7 @@ fn all() -> &'static Mutex<HashMap<String, Snapshot>> {
 /// The last snapshot of the instrument, as far as it got.
 pub fn state(identifier: &str) -> Value {
     let snapshot = all().lock().expect("the snapshots").get(identifier).cloned().unwrap_or_default();
-    json!({ "running": snapshot.running, "done": snapshot.done, "total": snapshot.total, "readings": snapshot.readings })
+    json!({ "running": snapshot.running, "done": snapshot.done, "total": snapshot.total, "readings": snapshot.readings, "stopped": snapshot.stopped })
 }
 
 /// The families whose MEASure questions only read: they leave the instrument's function as it is. In every other family
@@ -40,6 +42,27 @@ fn switches_function(family: &str, message: &str) -> bool {
     !MEASURE_ONLY_READS.contains(&family) && (message.contains("MEAS") || message.contains("CONF"))
 }
 
+/// Tells if one part of a message changes the instrument by being sent: a question that clears what it reports (the
+/// event status register, the error queue, the event registers of SCPI (Standard Commands for Programmable
+/// Instruments)), or a command that triggers, initiates or aborts a measurement.
+fn disturbs(part: &str) -> bool {
+    let header = part.split_whitespace().next().unwrap_or_default().to_ascii_uppercase();
+    let header = header.trim_start_matches(':');
+    let Some(question) = header.strip_suffix('?') else {
+        return ["*TRG", "TRIG", "INIT", "ABOR"].iter().any(|word| header.starts_with(word)) && !header.contains(":SOUR");
+    };
+    let nodes: Vec<&str> = question.split(':').collect();
+    let first = nodes[0];
+    let last = nodes[nodes.len() - 1];
+    // the condition and the enable registers only report; the event register is emptied by its reading, and is the one
+    // meant when no register is named
+    let status_event = first.starts_with("STAT")
+        && nodes.len() > 1
+        && (last.starts_with("EVEN") || (nodes.len() == 2 && (last.starts_with("OPER") || last.starts_with("QUES"))));
+    let error_queue = first.starts_with("SYST") && nodes.iter().any(|node| node.starts_with("ERR"));
+    question == "*ESR" || error_queue || status_event
+}
+
 /// What a snapshot asks of a model's groups: each group's name, its questions and the names of its values.
 fn planned(family: &str, groups: Vec<Value>) -> Vec<(String, Vec<String>, Vec<String>)> {
     let mut asked = HashSet::new();
@@ -48,7 +71,7 @@ fn planned(family: &str, groups: Vec<Value>) -> Vec<(String, Vec<String>, Vec<St
         .filter_map(|group| {
             let messages: Vec<&str> = group["messages"].as_array()?.iter().filter_map(Value::as_str).collect();
             // the biggest group repeats the others; a message is asked once
-            if group["name"] == "GRAB" || messages.iter().any(|message| switches_function(family, message)) || !asked.insert(messages.join(";")) {
+            if group["name"] == "GRAB" || messages.iter().any(|message| switches_function(family, message) || message.split(';').any(disturbs)) || !asked.insert(messages.join(";")) {
                 return None;
             }
             // the questions of the messages, in the order their answers come back
@@ -74,27 +97,36 @@ pub fn take(identifier: &str, model: String) -> Result<(), String> {
     }
     let identifier = identifier.to_owned();
     thread::spawn(move || {
-        let mut silent = 0;
-        for (name, questions, fields) in groups {
-            let answer = crate::instruments::nab(&identifier, &name);
-            silent = if answer.is_ok() { 0 } else { silent + 1 };
-            let mut snapshots = all().lock().expect("the snapshots");
-            let snapshot = snapshots.entry(identifier.clone()).or_default();
-            snapshot.done += 1;
-            if let Ok(answer) = answer {
+        read(&identifier, groups, |name| crate::instruments::nab(&identifier, name));
+    });
+    Ok(())
+}
+
+/// Asks each planned group with `ask` and keeps what comes back, giving up on an instrument that stays silent.
+fn read(identifier: &str, groups: Vec<(String, Vec<String>, Vec<String>)>, mut ask: impl FnMut(&str) -> Result<String, String>) {
+    let mut silent = 0;
+    for (name, questions, fields) in groups {
+        let answer = ask(&name);
+        silent = if answer.is_ok() { 0 } else { silent + 1 };
+        let mut snapshots = all().lock().expect("the snapshots");
+        let snapshot = snapshots.entry(identifier.to_owned()).or_default();
+        snapshot.done += 1;
+        match answer {
+            Ok(answer) => {
                 for (index, value) in answer.split(';').enumerate() {
                     let field = fields.get(index).map(String::as_str).unwrap_or_default();
                     let question = questions.get(index).map(String::as_str).unwrap_or_default();
                     snapshot.readings.push(json!({ "group": name, "name": field, "question": question, "value": value }));
                 }
             }
-            if silent >= MOST_SILENT {
+            Err(error) if silent >= MOST_SILENT => {
+                snapshot.stopped = format!("gave up after {} of {} groups: {MOST_SILENT} in a row failed, the last ({name}) with: {error}", snapshot.done, snapshot.total);
                 break;
             }
+            Err(_) => {}
         }
-        all().lock().expect("the snapshots").entry(identifier).or_default().running = false;
-    });
-    Ok(())
+    }
+    all().lock().expect("the snapshots").entry(identifier.to_owned()).or_default().running = false;
 }
 
 #[cfg(test)]
@@ -135,6 +167,98 @@ mod tests {
     #[test]
     fn a_scope_still_reads_its_measurements() {
         assert!(sent("Oscilloscope", &file()).iter().any(|message| message.starts_with("MEAS")));
+    }
+
+    #[test]
+    fn nothing_that_clears_or_triggers_is_part_of_a_snapshot() {
+        for part in ["*ESR?", "SYST:ERR?", "SYSTem:ERRor?", ":SYSTem:ERRor:NEXT?", "STAT:OPER?", "STAT:QUES:EVEN?", "STATus:QUEStionable:EVENt?", "STAT:CHAN:EVEN?", ":TRIGger", "*TRG", "INIT:IMM"] {
+            assert!(super::disturbs(part), "{part}");
+        }
+        for part in ["*STB?", "*ESE?", "*OPC?", "*WAI", "STAT:OPER:COND?", "STAT:QUES:ENAB?", ":TRIGger:SOURce?", ":INITiate:CONTinuous?", ":FETCh?", ":MEASure:SOURce CHAN1", "PHASE:UNLOCK:ERROR:STATE?"] {
+            assert!(!super::disturbs(part), "{part}");
+        }
+        let file = json!({ "endpoints": { "nab": {
+            "Measure_Reading": { "scpi": ":TRIGger;*WAI;:FETCh?" },
+            "Get_Error_Queue": { "scpi": ":SYSTem:ERRor?" },
+            "Get_Esr": { "scpi": "*ESR?" },
+            "lcr_reading": { "scpi": ":SENSe:FUNCtion?;:FETCh?" },
+        } } });
+        assert_eq!(sent("LCR", &file), [":SENSE:FUNCTION?;:FETCH?"]);
+    }
+
+    /// A list of planned groups with these names, one question each.
+    fn named(count: usize) -> Vec<(String, Vec<String>, Vec<String>)> {
+        (0..count).map(|number| (format!("group {number}"), vec!["*STB?".to_owned()], vec!["status".to_owned()])).collect()
+    }
+
+    /// The state a reading of `count` groups leaves behind, with a fake instrument.
+    fn read_with(identifier: &str, count: usize, ask: impl FnMut(&str) -> Result<String, String>) -> Value {
+        super::all().lock().expect("the snapshots").insert(identifier.to_owned(), super::Snapshot { running: true, total: count, ..Default::default() });
+        super::read(identifier, named(count), ask);
+        super::state(identifier)
+    }
+
+    #[test]
+    fn answers_are_kept_beside_their_names() {
+        let state = read_with("answering", 2, |_| Ok("16".to_owned()));
+        assert_eq!(state["running"], false);
+        assert_eq!(state["stopped"], "");
+        assert_eq!(state["readings"][1], json!({ "group": "group 1", "name": "status", "question": "*STB?", "value": "16" }));
+    }
+
+    #[test]
+    fn a_silent_instrument_is_given_up_and_the_snapshot_says_why() {
+        let state = read_with("silent", 40, |_| Err("no answer".to_owned()));
+        assert_eq!(state["running"], false);
+        assert_eq!(state["done"], super::MOST_SILENT);
+        assert_eq!(state["stopped"], "gave up after 15 of 40 groups: 15 in a row failed, the last (group 14) with: no answer");
+    }
+
+    #[test]
+    fn an_answer_starts_the_count_of_silence_again() {
+        let mut number = 0;
+        let state = read_with("now and then", 40, |_| {
+            number += 1;
+            if number % 10 == 0 { Ok("1".to_owned()) } else { Err("no answer".to_owned()) }
+        });
+        assert_eq!(state["done"], 40);
+        assert_eq!(state["stopped"], "");
+    }
+
+    /// Tells if a header starts a self-test or a calibration, written apart from `instruments::acts` so one checks the other.
+    fn tests_or_calibrates(header: &str) -> bool {
+        let header = header.to_ascii_uppercase();
+        let nodes: Vec<&str> = header.trim_start_matches(':').trim_end_matches('?').split(':').collect();
+        let reads = ["DATE", "LABEL", "SWITCH", "TIME", "STATE", "COUNT", "STRING", "VALUE"];
+        let calibrates = ["*CAL", "CAL", "CALIBRATE", "CALIBRATION"].contains(&nodes[0]) && !reads.contains(&nodes[nodes.len() - 1]);
+        nodes.iter().any(|node| *node == "*TST" || *node == "TST") || calibrates
+    }
+
+    /// Over every model of the command files: `TEST_EQUIPMENT_COMMANDS`, or those `install.sh` put on this computer. With
+    /// the variable set (as the continuous integration does) there must be files to check.
+    #[test]
+    fn no_model_has_a_group_that_tests_or_calibrates() {
+        assert!(tests_or_calibrates("*TST?") && tests_or_calibrates("CAL:ALL?") && !tests_or_calibrates("CAL:COUNT?") && !tests_or_calibrates(":CALCulate:DATA?"));
+        let named = std::env::var("TEST_EQUIPMENT_COMMANDS").ok().map(std::path::PathBuf::from);
+        let folder = named.clone().unwrap_or_else(|| std::path::Path::new(&std::env::var("HOME").unwrap_or_default()).join(".config/test-equipment-host/visa"));
+        let mut tables = 0;
+        for family in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+            for model in std::fs::read_dir(family.path()).into_iter().flatten().flatten() {
+                let name = model.file_name().to_string_lossy().into_owned();
+                let Ok(bytes) = std::fs::read(model.path().join(format!("{name}.api.json"))) else { continue };
+                let file: Value = serde_json::from_slice(&bytes).expect("a command file");
+                for group in crate::groups::groups_in(&file) {
+                    for message in group["messages"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+                        for part in message.split(';') {
+                            assert!(!tests_or_calibrates(part.split_whitespace().next().unwrap_or_default()), "{name}: {part}");
+                        }
+                    }
+                }
+                tables += 1;
+            }
+        }
+        assert!(named.is_none() || tables > 0, "no command files in the folder named");
+        println!("tables checked: {tables}");
     }
 
     /// Over the command files installed on this computer (`install.sh`), if there are any.

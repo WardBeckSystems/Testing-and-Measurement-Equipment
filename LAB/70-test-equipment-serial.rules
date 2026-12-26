@@ -1,0 +1,8 @@
+# Part of the Testing and Measurement Equipment host. install.sh puts it in /etc/udev/rules.d/.
+#
+# ModemManager opens every new USB (Universal Serial Bus) serial port and sends modem commands at its own line settings:
+# it takes the meter's reply, and the meter counts a parity or framing error. These rules tell it to leave the plain serial
+# adapters alone: Prolific (067b), FTDI (0403), QinHeng CH340 (1a86) and Silicon Labs CP210x (10c4). A real modem built on
+# one of these four chips is then not seen by ModemManager either: take its line out here.
+ACTION!="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="067b|0403|1a86|10c4", ENV{ID_MM_DEVICE_IGNORE}="1"
+ACTION!="remove", SUBSYSTEM=="tty", SUBSYSTEMS=="usb", ATTRS{idVendor}=="067b|0403|1a86|10c4", ENV{ID_MM_PORT_IGNORE}="1"

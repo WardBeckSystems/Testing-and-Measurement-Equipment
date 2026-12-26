@@ -1,16 +1,68 @@
-//! Instruments on a serial (RS-232) line behind a USB (Universal Serial Bus) adapter, the 34401A's way: 9600 baud, the
-//! meter taken to remote for each question and given back to its front panel after it.
+//! Instruments on a serial (RS-232) line behind a USB (Universal Serial Bus) adapter, the 34401A's way: the meter taken
+//! to remote for each question and given back to its front panel after it. A port's line settings and the person's name
+//! for it are read from `aliases.ini`, the format of APK.plugin.protocol.SERIAL_COM.
 
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
+use std::path::PathBuf;
 use std::process::Command;
 use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant};
 
-/// The line as a 34401A leaves the factory: seven bits, even parity, two stop bits, XON/XOFF flow. No ladder of other
-/// settings: a wrong one is a command error to the meter, and it beeps. `-hupcl`: closing does not drop DTR.
-const LINE: [&str; 7] = ["cs7", "parenb", "-parodd", "cstopb", "ixon", "ixoff", "-hupcl"];
+/// The speeds a port may be set to.
+const SPEEDS: [&str; 8] = ["1200", "2400", "4800", "9600", "19200", "38400", "57600", "115200"];
+/// The longest name a port may be given, in characters.
+const LONGEST_NAME: usize = 40;
+
+/// How one port is set.
+#[derive(Debug, PartialEq)]
+struct Line {
+    baud: String,
+    data_bits: String,
+    parity: String,
+    stop_bits: String,
+    flow_control: String,
+}
+
+impl Line {
+    /// The line as a 34401A leaves the factory: seven bits, even parity, two stop bits, XON/XOFF flow.
+    fn factory() -> Line {
+        let [baud, data_bits, parity, stop_bits, flow_control] = ["9600", "7", "E", "2", "XON/XOFF"].map(str::to_owned);
+        Line { baud, data_bits, parity, stop_bits, flow_control }
+    }
+
+    /// The words `stty` takes for this line. `-hupcl`: closing does not drop DTR (Data Terminal Ready).
+    fn words(&self) -> Result<Vec<String>, String> {
+        let unknown = |name: &str, value: &str| format!("aliases.ini: {name} = {value} is not known");
+        if !SPEEDS.contains(&self.baud.as_str()) {
+            return Err(unknown("baud", &self.baud));
+        }
+        if !["5", "6", "7", "8"].contains(&self.data_bits.as_str()) {
+            return Err(unknown("data_bits", &self.data_bits));
+        }
+        let parity: &[&str] = match self.parity.to_ascii_uppercase().as_str() {
+            "E" => &["parenb", "-parodd"],
+            "O" => &["parenb", "parodd"],
+            "N" | "NONE" => &["-parenb"],
+            _ => return Err(unknown("parity", &self.parity)),
+        };
+        let stop_bits = match self.stop_bits.as_str() {
+            "1" => "-cstopb",
+            "2" => "cstopb",
+            _ => return Err(unknown("stop_bits", &self.stop_bits)),
+        };
+        let flow: &[&str] = match self.flow_control.to_ascii_uppercase().as_str() {
+            "XON/XOFF" => &["ixon", "ixoff", "-crtscts"],
+            "RTS/CTS" => &["-ixon", "-ixoff", "crtscts"],
+            "NONE" => &["-ixon", "-ixoff", "-crtscts"],
+            _ => return Err(unknown("flow_control", &self.flow_control)),
+        };
+        let mut words = vec![self.baud.clone(), "raw".to_owned(), format!("cs{}", self.data_bits), stop_bits.to_owned(), "-hupcl".to_owned()];
+        words.extend(parity.iter().chain(flow).map(|word| (*word).to_owned()));
+        Ok(words)
+    }
+}
 
 /// One conversation at a time on the serial lines.
 static TURN: Mutex<()> = Mutex::new(());
@@ -31,9 +83,11 @@ pub fn ports() -> Vec<(String, u16)> {
     found
 }
 
-/// Sets the line, a read giving up after half a second of silence.
+/// Sets the port as `line_of` says (no ladder of settings is tried: a wrong one is a command error to the meter, and it
+/// beeps), a read giving up after half a second of silence.
 fn set_line(path: &str) -> Result<File, String> {
-    let set = Command::new("stty").args(["-F", path, "9600", "raw", "-echo", "clocal", "cread", "min", "0", "time", "5"]).args(LINE).status();
+    let words = line_of(&aliases(), path).words()?;
+    let set = Command::new("stty").args(["-F", path]).args(words).args(["-echo", "clocal", "cread", "min", "0", "time", "5"]).status();
     if !set.is_ok_and(|status| status.success()) {
         return Err("the serial port cannot be set: is it in use, and are you in the group dialout?".to_owned());
     }
@@ -41,13 +95,13 @@ fn set_line(path: &str) -> Result<File, String> {
 }
 
 /// Reads one line, waiting `milliseconds` for it.
-fn read_line(line: &mut File, milliseconds: u64) -> String {
+fn read_line(line: &mut impl Read, milliseconds: u64) -> String {
     let (mut answer, mut piece, last) = (Vec::new(), [0u8; 256], Instant::now() + Duration::from_millis(milliseconds));
     while !answer.ends_with(b"\n") && Instant::now() < last && answer.len() < 65536 {
         match line.read(&mut piece) {
-            Ok(count) => answer.extend_from_slice(&piece[..count]),
+            Ok(count) if count > 0 => answer.extend_from_slice(&piece[..count]),
             // another reader on the port took the bytes, or none are there yet
-            Err(_) => thread::sleep(Duration::from_millis(50)),
+            _ => thread::sleep(Duration::from_millis(50)),
         }
     }
     String::from_utf8_lossy(&answer).trim().to_owned()
@@ -56,46 +110,194 @@ fn read_line(line: &mut File, milliseconds: u64) -> String {
 /// Asks `command` of the meter on `path`.
 pub fn ask(path: &str, command: &str, milliseconds: u64) -> Result<String, String> {
     let _turn = TURN.lock().map_err(|_| "the serial lines are not free")?;
-    let mut line = set_line(path)?;
-    let mut say = |line: &mut File, words: &str| line.write_all(format!("{words}\n").as_bytes()).map_err(|error| error.to_string());
-    say(&mut line, "SYST:REM")?;
+    converse(&mut set_line(path)?, command, milliseconds)
+}
+
+/// One question over an open line: the meter to remote, the question, its answer, the meter back to its front panel.
+fn converse(line: &mut (impl Read + Write), command: &str, milliseconds: u64) -> Result<String, String> {
+    fn say(line: &mut impl Write, words: &str) -> Result<(), String> {
+        line.write_all(format!("{words}\n").as_bytes()).map_err(|error| error.to_string())
+    }
+    say(line, "SYST:REM")?;
     thread::sleep(Duration::from_millis(300));
-    say(&mut line, command)?;
-    let answer = read_line(&mut line, milliseconds);
-    say(&mut line, "SYST:LOC")?;
+    say(line, command)?;
+    let answer = read_line(line, milliseconds);
+    say(line, "SYST:LOC")?;
     thread::sleep(Duration::from_millis(200));
     if answer.is_empty() { Err("no answer".to_owned()) } else { Ok(answer) }
 }
 
-/// The name the person gave the adapter of `path`: `alias` of the section of `aliases.ini` (in the host's settings
-/// folder, the format of APK.plugin.protocol.SERIAL_COM) whose title ends with the adapter's serial number.
-pub fn alias(path: &str) -> String {
-    let home = std::env::var("HOME").unwrap_or_default();
-    let text = std::fs::read_to_string(format!("{home}/.config/test-equipment-host/aliases.ini")).unwrap_or_default();
-    alias_in(&text, path)
+fn aliases_file() -> PathBuf {
+    PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".config/test-equipment-host/aliases.ini")
 }
 
-fn alias_in(text: &str, path: &str) -> String {
+fn aliases() -> String {
+    std::fs::read_to_string(aliases_file()).unwrap_or_default()
+}
+
+/// Tells if the section titled `title` is the one of the port at `path`: its title is `port:byid:<the port's lasting
+/// name>`, or ends with the adapter's serial number.
+fn is_section_of(title: &str, path: &str) -> bool {
+    let Some(identity) = title.strip_prefix("port:") else { return false };
+    if let Some(name) = identity.strip_prefix("byid:") {
+        return path.rsplit('/').next() == Some(name);
+    }
+    let serial = identity.rsplit(':').next().unwrap_or_default();
+    !serial.is_empty() && path.contains(&format!("_{serial}-"))
+}
+
+/// The title of a section, if `line` starts one.
+fn title_of(line: &str) -> Option<&str> {
+    line.trim().strip_prefix('[')?.strip_suffix(']')
+}
+
+/// The value of `key` in the section of the port at `path`.
+fn value_of(text: &str, path: &str, key: &str) -> Option<String> {
     let mut ours = false;
     for line in text.lines().map(str::trim) {
-        if let Some(title) = line.strip_prefix("[port:").and_then(|title| title.strip_suffix(']')) {
-            let serial = title.rsplit(':').next().unwrap_or_default();
-            ours = !serial.is_empty() && path.contains(&format!("_{serial}-"));
-        } else if let Some((key, value)) = line.split_once('=') {
-            if ours && key.trim() == "alias" {
-                return value.trim().to_owned();
+        if let Some(title) = title_of(line) {
+            ours = is_section_of(title, path);
+        } else if let Some((name, value)) = line.split_once('=') {
+            if ours && name.trim() == key {
+                return Some(value.trim().to_owned()).filter(|value| !value.is_empty());
             }
         }
     }
-    String::new()
+    None
+}
+
+/// The line settings of the port at `path`: each one its section names, else the factory's.
+fn line_of(text: &str, path: &str) -> Line {
+    let factory = Line::factory();
+    let value = |key: &str, standing: String| value_of(text, path, key).unwrap_or(standing);
+    Line {
+        baud: value("baud", factory.baud),
+        data_bits: value("data_bits", factory.data_bits),
+        parity: value("parity", factory.parity),
+        stop_bits: value("stop_bits", factory.stop_bits),
+        flow_control: value("flow_control", factory.flow_control),
+    }
+}
+
+/// The name the person gave the adapter of `path`: `alias` of its section of `aliases.ini`, in the host's settings folder.
+pub fn alias(path: &str) -> String {
+    value_of(&aliases(), path, "alias").unwrap_or_default()
+}
+
+/// The text of `aliases.ini` with the port at `path` named `name`, every other line kept.
+fn renamed(text: &str, path: &str, name: &str) -> String {
+    let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
+    let start = lines.iter().position(|line| title_of(line).is_some_and(|title| is_section_of(title, path)));
+    let written = format!("alias = {name}");
+    match start {
+        Some(start) => {
+            let end = lines.iter().skip(start + 1).position(|line| title_of(line).is_some()).map_or(lines.len(), |length| start + 1 + length);
+            let named = (start + 1..end).find(|index| lines[*index].split_once('=').is_some_and(|(key, _)| key.trim() == "alias"));
+            match named {
+                Some(index) => lines[index] = written,
+                None => lines.insert(start + 1, written),
+            }
+        }
+        None => lines.extend([String::new(), format!("[port:byid:{}]", path.rsplit('/').next().unwrap_or_default()), written]),
+    }
+    lines.join("\n") + "\n"
+}
+
+/// Names the adapter of `path`; an empty name takes the name away. Gives the name as written.
+pub fn set_alias(path: &str, name: &str) -> Result<String, String> {
+    let name = name.trim();
+    if name.chars().count() > LONGEST_NAME || name.chars().any(char::is_control) {
+        return Err(format!("a name has at most {LONGEST_NAME} characters, on one line"));
+    }
+    static WRITING: Mutex<()> = Mutex::new(());
+    let _writing = WRITING.lock().map_err(|_| "the names are not free")?;
+    let file = aliases_file();
+    // a file that is there and cannot be read is not written over
+    let text = match std::fs::read_to_string(&file) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(error) => return Err(error.to_string()),
+    };
+    let folder = file.parent().ok_or("no settings folder")?;
+    std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
+    let fresh = file.with_extension("ini.new");
+    std::fs::write(&fresh, renamed(&text, path, name)).and_then(|()| std::fs::rename(&fresh, &file)).map_err(|error| error.to_string())?;
+    Ok(name.to_owned())
 }
 
 #[cfg(test)]
 mod tests {
+    use std::io::{Read, Write};
+
+    const PATH: &str = "/dev/serial/by-id/usb-Prolific_ABC1-if00-port0";
+
     #[test]
     fn finds_the_adapter_by_its_serial_number() {
         let aliases = "[port:usb:067b:23a3:ABC1]\nalias = TOP RIGHT\n[port:byid:other]\nalias = OTHER\n";
-        assert_eq!(super::alias_in(aliases, "/dev/serial/by-id/usb-Prolific_ABC1-if00-port0"), "TOP RIGHT");
-        assert_eq!(super::alias_in(aliases, "/dev/serial/by-id/usb-Prolific_XYZ-if00-port0"), "");
+        assert_eq!(super::value_of(aliases, PATH, "alias").as_deref(), Some("TOP RIGHT"));
+        assert_eq!(super::value_of(aliases, "/dev/serial/by-id/usb-Prolific_XYZ-if00-port0", "alias"), None);
+        assert_eq!(super::value_of(aliases, "/dev/serial/by-id/other", "alias").as_deref(), Some("OTHER"));
+    }
+
+    #[test]
+    fn a_port_with_no_settings_is_the_factory_meter() {
+        let words = super::line_of("", PATH).words().expect("words");
+        assert_eq!(words, ["9600", "raw", "cs7", "cstopb", "-hupcl", "parenb", "-parodd", "ixon", "ixoff", "-crtscts"]);
+    }
+
+    #[test]
+    fn a_port_is_set_as_its_section_says() {
+        let aliases = "[port:usb:067b:23a3:ABC1]\nbaud = 19200\ndata_bits = 8\nparity = N\nstop_bits = 1\nflow_control = RTS/CTS\n";
+        let words = super::line_of(aliases, PATH).words().expect("words");
+        assert_eq!(words, ["19200", "raw", "cs8", "-cstopb", "-hupcl", "-parenb", "-ixon", "-ixoff", "crtscts"]);
+        for wrong in ["baud = 1234", "data_bits = 9", "parity = M", "stop_bits = 3", "flow_control = DSR", "baud = 9600 ; reboot"] {
+            assert!(super::line_of(&format!("[port:usb:1:2:ABC1]\n{wrong}\n"), PATH).words().is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn a_name_is_written_and_every_other_line_is_kept() {
+        let aliases = "# names\n[port:usb:067b:23a3:ABC1]\nalias = OLD\nbaud = 9600\n\n[port:byid:other]\nalias = OTHER\n";
+        assert_eq!(super::renamed(aliases, PATH, "NEW"), aliases.replace("OLD", "NEW"));
+        assert_eq!(super::renamed("[port:usb:1:2:ABC1]\nbaud = 9600\n", PATH, "NEW"), "[port:usb:1:2:ABC1]\nalias = NEW\nbaud = 9600\n");
+        let added = super::renamed("", "/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0", "BENCH");
+        assert_eq!(super::value_of(&added, "/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0", "alias").as_deref(), Some("BENCH"));
+    }
+
+    /// A meter that answers once it has been asked.
+    #[derive(Default)]
+    struct Meter {
+        heard: Vec<u8>,
+        answered: bool,
+    }
+
+    impl Read for Meter {
+        fn read(&mut self, piece: &mut [u8]) -> std::io::Result<usize> {
+            if self.answered || !self.heard.ends_with(b"*IDN?\n") {
+                return Ok(0);
+            }
+            self.answered = true;
+            let answer = b"HEWLETT-PACKARD,34401A,0,11-5-2\r\n";
+            piece[..answer.len()].copy_from_slice(answer);
+            Ok(answer.len())
+        }
+    }
+
+    impl Write for Meter {
+        fn write(&mut self, piece: &[u8]) -> std::io::Result<usize> {
+            self.heard.extend_from_slice(piece);
+            Ok(piece.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn the_meter_is_taken_to_remote_and_given_back() {
+        let mut meter = Meter::default();
+        assert_eq!(super::converse(&mut meter, "*IDN?", 500).as_deref(), Ok("HEWLETT-PACKARD,34401A,0,11-5-2"));
+        assert_eq!(meter.heard, b"SYST:REM\n*IDN?\nSYST:LOC\n");
+        assert_eq!(super::converse(&mut Meter::default(), "VOLT?", 100), Err("no answer".to_owned()));
     }
 }

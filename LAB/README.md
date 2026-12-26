@@ -7,6 +7,9 @@
 cargo run --release --manifest-path LAB/manager/Cargo.toml    # http://127.0.0.1:8791/api/lab
 ```
 
+In a clone that sits inside another Rust workspace, run cargo from outside it (`cd /` first, with the full path to
+`Cargo.toml`): cargo takes `[patch]` settings from the folders above and rewrites `Cargo.lock`. `install.sh` does this.
+
 | Address | Does |
 |---|---|
 | `GET /api/lab` | docker, and each instrument's container state |
@@ -21,9 +24,31 @@ The instrument containers answer `/health` only: no instrument is driven yet.
 `SCAN` in `LAB MANAGER` searches the local network (port 5025, 5555, VXI-11), an Agilent E5810 LAN/GPIB gateway and USB.
 Each instrument gets its own bucket. Queries only (ending in `?`): nothing changes a setting.
 
+A snapshot (`GET` and `POST /api/lab/instruments/<id>/snapshot`) only reads: it leaves out the groups that clear what
+they report (`*ESR?`, the error queue, the event registers) and those that trigger a measurement. When 15 groups in a row
+fail it gives up and says why in `stopped`.
+
 `NAB` groups (queries chained in one message, `GRAB` the biggest) come from the public repositories
 [APK.plugin.instruments.VISA](https://github.com/LikeDotAudio/APK.plugin.instruments.VISA), which `install.sh` fetches into
 `~/.config/test-equipment-host/visa`, each family at the commit [visa-commands.pinned](visa-commands.pinned) names. Self-test and calibration commands are never sent.
 
-Serial meters (34401A, 9600 7E2 XON/XOFF): `SCAN` sends `SYST:REM`, `*IDN?`, `SYST:LOC` to every USB serial port. Name an
-adapter in `~/.config/test-equipment-host/aliases.ini`, the format of APK.plugin.protocol.SERIAL_COM.
+Serial meters (34401A): `SCAN` sends `SYST:REM`, `*IDN?`, `SYST:LOC` to every USB serial port. Name a meter in its bucket
+(or `POST /api/lab/instruments/<id>/alias`, the name as the body). The name is kept in
+`~/.config/test-equipment-host/aliases.ini`, the format of APK.plugin.protocol.SERIAL_COM, where a port set otherwise than
+the factory's 9600 7E2 XON/XOFF names its own line:
+
+```ini
+[port:usb:067b:23a3:SERIALNUMBER]
+alias = TOP RIGHT
+baud = 19200
+data_bits = 8
+# parity: N, E or O
+parity = N
+stop_bits = 1
+# flow_control: NONE, XON/XOFF or RTS/CTS
+flow_control = NONE
+```
+
+A section is titled with the adapter's serial number as above, or `[port:byid:<name in /dev/serial/by-id>]`. Comments go
+on their own lines. `install.sh` adds [a udev rule](70-test-equipment-serial.rules) so ModemManager leaves these adapters
+alone.
