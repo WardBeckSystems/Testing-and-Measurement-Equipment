@@ -47,10 +47,11 @@ done
 
 echo "This will:"
 [ ${#missing[@]} -eq 0 ] || echo "  • install the packages (sudo): ${missing[*]}"
-rule=70-test-equipment-serial.rules
-new_rule=no
-cmp -s "$folder/LAB/$rule" "/etc/udev/rules.d/$rule" || new_rule=yes
-[ "$new_rule" = no ] || echo "  • tell ModemManager to leave the USB serial adapters alone (sudo, /etc/udev/rules.d/$rule)"
+new_rules=()
+for rule in 70-test-equipment-serial.rules 70-test-equipment-usbtmc.rules; do
+  cmp -s "$folder/LAB/$rule" "/etc/udev/rules.d/$rule" || new_rules+=("$rule")
+done
+[ ${#new_rules[@]} -eq 0 ] || echo "  • add the udev rules for USB instruments and serial adapters (sudo, /etc/udev/rules.d/): ${new_rules[*]}"
 echo "  • fetch the instrument command files, at their pinned commits, into ~/.config/test-equipment-host/visa"
 echo "  • build the host in $folder and start it at every login (user service test-equipment-host)"
 if [ "$gpib" = yes ]; then
@@ -76,10 +77,10 @@ fi
 # inside another Rust workspace) would rewrite the lock file and stop a --locked build
 (cd / && cargo build --release --locked --manifest-path "$folder/LAB/manager/Cargo.toml")
 
-if [ "$new_rule" = yes ] && [ -e "$folder/LAB/$rule" ]; then
-  sudo install -m 0644 "$folder/LAB/$rule" "/etc/udev/rules.d/$rule"
+if [ ${#new_rules[@]} -gt 0 ]; then
+  for rule in "${new_rules[@]}"; do sudo install -m 0644 "$folder/LAB/$rule" "/etc/udev/rules.d/$rule"; done
   sudo udevadm control --reload
-  sudo udevadm trigger --subsystem-match=usb --subsystem-match=tty --action=change
+  sudo udevadm trigger --subsystem-match=usb --subsystem-match=tty --subsystem-match=usbmisc --action=change
 fi
 service_folder="$HOME/.config/systemd/user"
 mkdir -p "$service_folder"

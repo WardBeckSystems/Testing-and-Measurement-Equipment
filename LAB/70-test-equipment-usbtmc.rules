@@ -1,0 +1,5 @@
+# Part of the Testing and Measurement Equipment host. install.sh puts it in /etc/udev/rules.d/.
+#
+# The Linux usbtmc driver gives each USBTMC (USB Test and Measurement Class) instrument a /dev/usbtmcN file that only
+# root may open. This gives it to the person at the computer and to the group plugdev, so the host can ask it questions.
+ACTION!="remove", SUBSYSTEM=="usbmisc", KERNEL=="usbtmc[0-9]*", GROUP="plugdev", MODE="0660", TAG+="uaccess"

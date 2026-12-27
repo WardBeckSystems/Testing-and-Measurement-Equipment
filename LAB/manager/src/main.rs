@@ -21,6 +21,7 @@ mod serial;
 mod snapshot;
 mod instruments;
 mod stacks;
+mod usbtmc;
 
 use serde_json::{json, Value};
 use std::io::Cursor;

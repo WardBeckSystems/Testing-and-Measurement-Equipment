@@ -16,7 +16,7 @@ jobs:
         run: |
           bash -n install.sh LAB/fetch-commands.sh
           bash install.sh --dry-run --no-gpib
-          udevadm verify LAB/70-test-equipment-serial.rules
+          udevadm verify LAB/70-test-equipment-serial.rules LAB/70-test-equipment-usbtmc.rules
       - name: Fetch the pinned instrument command files
         run: |
           bash LAB/fetch-commands.sh "$RUNNER_TEMP/visa"

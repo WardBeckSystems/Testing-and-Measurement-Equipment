@@ -1,12 +1,12 @@
 //! The instruments this computer reaches: on the local network by SCPI (Standard Commands for Programmable
 //! Instruments) and VXI-11 (the instrument bus over the network), on the GPIB (General Purpose Interface Bus) bus of
-//! an Agilent E5810 gateway, and on USB (Universal Serial Bus). A scan only asks; queries only (ending in `?`).
+//! an Agilent E5810 gateway, and on USB (Universal Serial Bus, usbtmc.rs). A scan only asks; queries only (ending in `?`).
 
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
@@ -21,6 +21,8 @@ const CORE_PROGRAM: u32 = 0x0607AF;
 const LARGEST_ANSWER: usize = 65536;
 /// The most scans that may miss an instrument before the list drops it.
 const MOST_MISSES: u64 = 2;
+/// What is wrong with a USB instrument that has no file to ask it through.
+const NO_USB_FILE: &str = "no /dev/usbtmc file for it: is the kernel module usbtmc loaded?";
 
 struct State {
     scanning: bool,
@@ -186,11 +188,15 @@ fn send(identifier: &str, command: &str) -> Result<String, String> {
         let text = |name: &str| instrument[name].as_str().unwrap_or_default().to_owned();
         return crate::serial::ask(&text("device"), command, patience(command));
     }
-    let address: Ipv4Addr = instrument["host"].as_str().unwrap_or_default().parse().map_err(|_| "queries over USB are not written yet")?;
+    if instrument["link"] == "usb" {
+        let file = instrument["device"].as_str().filter(|file| !file.is_empty()).ok_or(NO_USB_FILE)?;
+        return ask_usb(Path::new(file), command);
+    }
+    let address: Ipv4Addr = instrument["host"].as_str().unwrap_or_default().parse().map_err(|_| "this one takes no queries")?;
     match instrument["link"].as_str().unwrap_or_default() {
         "scpi" => {
             // one question at a time to each instrument: many take one connection only
-            let turn = turn_of(address);
+            let turn = turn_of(&address.to_string());
             let _turn = turn.lock().map_err(|_| "the instrument is not free")?;
             let port = instrument["port"].as_u64().unwrap_or(5025) as u16;
             ask_socket(address, port, command).or_else(|_| {
@@ -208,11 +214,18 @@ fn send(identifier: &str, command: &str) -> Result<String, String> {
     }
 }
 
-/// The turn of the instrument at `address`. Why: requests are answered side by side (main.rs), and one instrument's
+/// One question at a time to each instrument file.
+fn ask_usb(file: &Path, command: &str) -> Result<String, String> {
+    let turn = turn_of(&file.to_string_lossy());
+    let _turn = turn.lock().map_err(|_| "the instrument is not free")?;
+    crate::usbtmc::ask(file, command)
+}
+
+/// The turn of the instrument at `address` (a network address or a file). Why: requests are answered side by side (main.rs), and one instrument's
 /// questions still go one after another, while another instrument's do not wait.
-fn turn_of(address: Ipv4Addr) -> Arc<Mutex<()>> {
-    static TURNS: Mutex<BTreeMap<Ipv4Addr, Arc<Mutex<()>>>> = Mutex::new(BTreeMap::new());
-    TURNS.lock().expect("the turns").entry(address).or_default().clone()
+fn turn_of(address: &str) -> Arc<Mutex<()>> {
+    static TURNS: Mutex<BTreeMap<String, Arc<Mutex<()>>>> = Mutex::new(BTreeMap::new());
+    TURNS.lock().expect("the turns").entry(address.to_owned()).or_default().clone()
 }
 
 /// Tells if a header starts a self-test or a calibration: written like a query, and more than a question.
@@ -299,11 +312,15 @@ fn bus_addresses(page: &str) -> Vec<String> {
     found
 }
 
+/// The maker, model, serial and firmware of a `*IDN?` answer.
+fn identity_parts(identity: &str) -> [String; 4] {
+    let mut parts = identity.split(',').map(str::trim);
+    std::array::from_fn(|_| parts.next().unwrap_or_default().to_owned())
+}
+
 /// One instrument of the list, from its `*IDN?` answer: maker, model, serial, firmware.
 fn entry(identity: &str, address: Ipv4Addr, link: &str, port: u16, device: &str, through: &str) -> Value {
-    let mut parts = identity.split(',').map(str::trim);
-    let mut next = || parts.next().unwrap_or_default().to_owned();
-    let (maker, model, serial, firmware) = (next(), next(), next(), next());
+    let [maker, model, serial, firmware] = identity_parts(identity);
     let identifier: String = format!("{address}-{device}").chars().map(|character| if character.is_ascii_alphanumeric() { character } else { '-' }).collect();
     json!({ "id": identifier, "maker": maker, "model": model, "serial": serial, "firmware": firmware,
             "host": address.to_string(), "link": link, "port": port, "device": device, "through": through })
@@ -315,9 +332,7 @@ fn on_serial() -> Vec<Value> {
         .into_iter()
         .filter_map(|(path, number)| {
             let identity = crate::serial::ask(&path, "*IDN?", 2500).ok().filter(|identity| identity.split(',').count() >= 3)?;
-            let mut parts = identity.split(',').map(str::trim);
-            let mut next = || parts.next().unwrap_or_default().to_owned();
-            let (maker, model, serial, firmware) = (next(), next(), next(), next());
+            let [maker, model, serial, firmware] = identity_parts(&identity);
             let name: String = path.rsplit('/').next().unwrap_or_default().chars().map(|character| if character.is_ascii_alphanumeric() { character } else { '-' }).collect();
             Some(json!({ "id": format!("serial-{name}"), "maker": maker, "model": model, "serial": serial, "firmware": firmware, "host": "",
                          "link": "serial", "port": number, "device": path, "alias": crate::serial::alias(&path), "through": "SERIAL" }))
@@ -325,7 +340,7 @@ fn on_serial() -> Vec<Value> {
         .collect()
 }
 
-/// The USB devices with a USBTMC (USB Test and Measurement Class) interface.
+/// The USB devices with a USBTMC (USB Test and Measurement Class) interface, each asked who it is.
 fn on_usb() -> Vec<Value> {
     let listed = crate::hardware::usb();
     let devices = listed["devices"].as_array().cloned().unwrap_or_default();
@@ -333,11 +348,25 @@ fn on_usb() -> Vec<Value> {
         .iter()
         .filter(|device| device["instrument"] == true)
         .map(|device| {
-            json!({ "id": format!("usb-{}", device["port"].as_str().unwrap_or_default().replace('.', "-")), "maker": device["maker"],
-                    "model": device["name"], "serial": "", "firmware": "", "host": "", "link": "usb", "port": 0,
-                    "device": device["port"], "through": "USB" })
+            let file = crate::usbtmc::node(device["port"].as_str().unwrap_or_default());
+            let identity = file.as_deref().ok_or_else(|| NO_USB_FILE.to_owned()).and_then(|file| ask_usb(file, "*IDN?"));
+            usb_entry(device, file.as_deref(), identity)
         })
         .collect()
+}
+
+/// One USB instrument of the list. With no identity it is named as the bus lists it, and `error` says why.
+fn usb_entry(device: &Value, file: Option<&Path>, identity: Result<String, String>) -> Value {
+    let [maker, model, serial, firmware] = identity.as_deref().map(identity_parts).unwrap_or_default();
+    let listed = |read: String, name: &str| if read.is_empty() { device[name].as_str().unwrap_or_default().to_owned() } else { read };
+    let mut entry = json!({ "id": format!("usb-{}", device["port"].as_str().unwrap_or_default().replace('.', "-")),
+                            "maker": listed(maker, "maker"), "model": listed(model, "name"), "serial": serial, "firmware": firmware,
+                            "host": "", "link": "usb", "port": 0,
+                            "device": file.map(|file| file.to_string_lossy().into_owned()).unwrap_or_default(), "through": "USB" });
+    if let Err(error) = identity {
+        entry["error"] = json!(error);
+    }
+    entry
 }
 
 fn connect(address: Ipv4Addr, port: u16, milliseconds: u64) -> Result<TcpStream, String> {
@@ -357,10 +386,15 @@ fn ask_socket(address: Ipv4Addr, port: u16, command: &str) -> Result<String, Str
     let mut stream = connect(address, port, 600)?;
     let _ = stream.set_read_timeout(Some(Duration::from_millis(patience(command))));
     stream.write_all(format!("{command}\n").as_bytes()).map_err(|error| error.to_string())?;
+    read_answer(&mut stream)
+}
+
+/// Reads an answer up to its line end; what has come is kept when the line falls silent without one.
+pub fn read_answer(line: &mut impl Read) -> Result<String, String> {
     let mut answer = Vec::new();
-    let mut piece = [0u8; 1024];
+    let mut piece = vec![0u8; LARGEST_ANSWER];
     while !answer.ends_with(b"\n") && answer.len() < LARGEST_ANSWER {
-        match stream.read(&mut piece) {
+        match line.read(&mut piece) {
             Ok(0) | Err(_) => break,
             Ok(count) => answer.extend_from_slice(&piece[..count]),
         }
@@ -480,10 +514,10 @@ mod tests {
 
     #[test]
     fn one_instrument_takes_turns_and_another_does_not_wait() {
-        let first = super::turn_of("192.0.2.1".parse().unwrap());
+        let first = super::turn_of("192.0.2.1");
         let _held = first.lock().unwrap();
-        assert!(super::turn_of("192.0.2.1".parse().unwrap()).try_lock().is_err());
-        assert!(super::turn_of("192.0.2.2".parse().unwrap()).try_lock().is_ok());
+        assert!(super::turn_of("192.0.2.1").try_lock().is_err());
+        assert!(super::turn_of("/dev/usbtmc0").try_lock().is_ok());
     }
 
     #[test]
@@ -496,6 +530,17 @@ mod tests {
         assert!(super::is_query("CALCULATE1:FORMAT?"));
         assert!(!super::is_query("*RST;*IDN?"));
         assert!(!super::is_query("OUTPUT ON"));
+    }
+
+    #[test]
+    fn a_usb_instrument_shows_its_identity_or_why_it_gave_none() {
+        let device = serde_json::json!({ "port": "1-2.4", "maker": "Agilent", "name": "33220A on the bus" });
+        let file = std::path::Path::new("/dev/usbtmc0");
+        let known = super::usb_entry(&device, Some(file), Ok("Agilent Technologies,33220A,MY1,2.02".to_owned()));
+        assert_eq!(known, serde_json::json!({ "id": "usb-1-2-4", "maker": "Agilent Technologies", "model": "33220A", "serial": "MY1", "firmware": "2.02",
+                                              "host": "", "link": "usb", "port": 0, "device": "/dev/usbtmc0", "through": "USB" }));
+        let silent = super::usb_entry(&device, None, Err("no answer".to_owned()));
+        assert_eq!((silent["model"].as_str(), silent["device"].as_str(), silent["error"].as_str()), (Some("33220A on the bus"), Some(""), Some("no answer")));
     }
 
     #[test]
