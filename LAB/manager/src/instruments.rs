@@ -166,6 +166,9 @@ fn settle(mut found: Vec<Value>, answers: Vec<(SocketAddrV4, Result<String, Stri
 /// Sets an instrument's address by hand (`<host>[:port]`), asks it who it is, and gives its entry in the list.
 pub fn set_address(text: &str) -> Result<Value, String> {
     let address = crate::addresses::parse(text)?;
+    if crate::addresses::is_own(*address.ip()) {
+        return Err("that is this computer's own address, not an instrument's".to_owned());
+    }
     let identity = identify(address);
     let mut state = shared().lock().expect("the instrument list");
     crate::addresses::set(&crate::addresses::file(), address, true)?;
