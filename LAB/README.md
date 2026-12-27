@@ -34,7 +34,7 @@ fail it gives up and says why in `stopped`.
 
 An instrument a scan does not find (another network, another port) is set by its address: `POST
 /api/lab/instruments/address` with `192.168.1.20` or `192.168.1.20:5025` as the body (port 5025 when none is named;
-local network addresses only). It stays in the list, with the reason in `error` while it does not answer, until
+local network addresses only, not this computer's own). It stays in the list, with the reason in `error` while it does not answer, until
 `POST /api/lab/instruments/<id>/forget`. The addresses are kept in `~/.config/test-equipment-host/addresses`. Both
 requests carry the header `X-Lab-Manager: 1`.
 

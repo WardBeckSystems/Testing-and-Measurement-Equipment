@@ -167,7 +167,7 @@ pub fn ask(address: Address, command: &str) -> Result<String, String> {
     static LIBRARY: OnceLock<Library> = OnceLock::new();
     let board = format!("/dev/gpib{}", address.board);
     if !Path::new(&board).exists() {
-        return Err(format!("{board} is not there: set the board in /etc/gpib.conf, then sudo gpib_config"));
+        return Err(format!("{board} is not there: run install.sh if linux-gpib is not installed, set the board in /etc/gpib.conf, then sudo gpib_config"));
     }
     let _turn = TURN.lock().map_err(|_| "the bus is not free")?;
     let library = match LIBRARY.get() {

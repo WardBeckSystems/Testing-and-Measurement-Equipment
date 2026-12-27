@@ -5,7 +5,7 @@
 
 use crate::gpib;
 use std::fmt;
-use std::net::{Ipv4Addr, SocketAddrV4};
+use std::net::{Ipv4Addr, SocketAddrV4, UdpSocket};
 use std::path::{Path, PathBuf};
 
 /// The port of an address that names none.
@@ -52,6 +52,12 @@ fn parse_network(text: &str) -> Result<SocketAddrV4, String> {
     Ok(SocketAddrV4::new(host, port))
 }
 
+/// Tells if `host` is an address of this computer itself: only such an address can be bound. Why: a private address can
+/// be this computer's own, where services that only the local network should reach also listen.
+pub fn is_own(host: Ipv4Addr) -> bool {
+    UdpSocket::bind((host, 0)).is_ok()
+}
+
 pub fn file() -> PathBuf {
     PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".config/test-equipment-host/addresses")
 }
@@ -93,6 +99,13 @@ mod tests {
         for wrong in ["8.8.8.8", "127.0.0.1:22", "scope.local", "192.168.1.20:0", "192.168.1.20:70000", "192.168.1.20 5025", ""] {
             assert!(super::parse(wrong).is_err(), "{wrong}");
         }
+    }
+
+    #[test]
+    fn this_computers_own_address_is_known() {
+        assert!(super::is_own("127.0.0.1".parse().unwrap()));
+        // set aside for documentation (TEST-NET-1): no computer has it
+        assert!(!super::is_own("192.0.2.1".parse().unwrap()));
     }
 
     #[test]
