@@ -22,7 +22,7 @@ const LARGEST_ANSWER: usize = 65536;
 /// The most scans that may miss an instrument before the list drops it.
 const MOST_MISSES: u64 = 2;
 /// What is wrong with a USB instrument that has no file to ask it through.
-const NO_USB_FILE: &str = "no /dev/usbtmc file for it: is the kernel module usbtmc loaded?";
+const NO_USB_FILE: &str = "no /dev/usbtmc file for it: is it still plugged in, and is the kernel module usbtmc loaded?";
 
 struct State {
     scanning: bool,
@@ -183,14 +183,18 @@ pub fn nab(identifier: &str, name: &str) -> Result<String, String> {
 }
 
 fn send(identifier: &str, command: &str) -> Result<String, String> {
-    let instrument = listed(identifier)?;
+    send_to(&listed(identifier)?, command, crate::usbtmc::node)
+}
+
+/// Sends `command` over the link of `instrument`; `node` gives the file of the instrument at a USB port.
+fn send_to(instrument: &Value, command: &str, node: impl Fn(&str) -> Option<PathBuf>) -> Result<String, String> {
     if instrument["link"] == "serial" {
         let text = |name: &str| instrument[name].as_str().unwrap_or_default().to_owned();
         return crate::serial::ask(&text("device"), command, patience(command));
     }
     if instrument["link"] == "usb" {
-        let file = instrument["device"].as_str().filter(|file| !file.is_empty()).ok_or(NO_USB_FILE)?;
-        return ask_usb(Path::new(file), command);
+        let port = usb_port(instrument["id"].as_str().unwrap_or_default()).ok_or(NO_USB_FILE)?;
+        return ask_usb(&port, command, node);
     }
     let address: Ipv4Addr = instrument["host"].as_str().unwrap_or_default().parse().map_err(|_| "this one takes no queries")?;
     match instrument["link"].as_str().unwrap_or_default() {
@@ -214,14 +218,22 @@ fn send(identifier: &str, command: &str) -> Result<String, String> {
     }
 }
 
-/// One question at a time to each instrument file.
-fn ask_usb(file: &Path, command: &str) -> Result<String, String> {
-    let turn = turn_of(&file.to_string_lossy());
-    let _turn = turn.lock().map_err(|_| "the instrument is not free")?;
-    crate::usbtmc::ask(file, command)
+/// The USB port of the instrument `identifier`: `usb-1-2-4` is at port `1-2.4`.
+fn usb_port(identifier: &str) -> Option<String> {
+    let (bus, ports) = identifier.strip_prefix("usb-")?.split_once('-')?;
+    Some(format!("{bus}-{}", ports.replace('-', ".")))
 }
 
-/// The turn of the instrument at `address` (a network address or a file). Why: requests are answered side by side (main.rs), and one instrument's
+/// One question at a time to the instrument at each USB port. Why the file is looked up here, at each question: Linux
+/// gives a free `/dev/usbtmcN` number to the next instrument plugged in, so the file a scan saw may now be another's.
+fn ask_usb(port: &str, command: &str, node: impl Fn(&str) -> Option<PathBuf>) -> Result<String, String> {
+    let turn = turn_of(&format!("usb-{port}"));
+    let _turn = turn.lock().map_err(|_| "the instrument is not free")?;
+    let file = node(port).ok_or(NO_USB_FILE)?;
+    crate::usbtmc::ask(&file, command)
+}
+
+/// The turn of the instrument at `address` (a network address or a USB port). Why: requests are answered side by side (main.rs), and one instrument's
 /// questions still go one after another, while another instrument's do not wait.
 fn turn_of(address: &str) -> Arc<Mutex<()>> {
     static TURNS: Mutex<BTreeMap<String, Arc<Mutex<()>>>> = Mutex::new(BTreeMap::new());
@@ -343,13 +355,18 @@ fn on_serial() -> Vec<Value> {
 /// The USB devices with a USBTMC (USB Test and Measurement Class) interface, each asked who it is.
 fn on_usb() -> Vec<Value> {
     let listed = crate::hardware::usb();
-    let devices = listed["devices"].as_array().cloned().unwrap_or_default();
+    usb_instruments(listed["devices"].as_array().map(Vec::as_slice).unwrap_or_default(), crate::usbtmc::node)
+}
+
+/// The list entries of the instruments among `devices`; `node` gives the file of the instrument at a port.
+fn usb_instruments(devices: &[Value], node: impl Fn(&str) -> Option<PathBuf>) -> Vec<Value> {
     devices
         .iter()
         .filter(|device| device["instrument"] == true)
         .map(|device| {
-            let file = crate::usbtmc::node(device["port"].as_str().unwrap_or_default());
-            let identity = file.as_deref().ok_or_else(|| NO_USB_FILE.to_owned()).and_then(|file| ask_usb(file, "*IDN?"));
+            let port = device["port"].as_str().unwrap_or_default();
+            let file = node(port);
+            let identity = ask_usb(port, "*IDN?", &node);
             usb_entry(device, file.as_deref(), identity)
         })
         .collect()
@@ -541,6 +558,40 @@ mod tests {
                                               "host": "", "link": "usb", "port": 0, "device": "/dev/usbtmc0", "through": "USB" }));
         let silent = super::usb_entry(&device, None, Err("no answer".to_owned()));
         assert_eq!((silent["model"].as_str(), silent["device"].as_str(), silent["error"].as_str()), (Some("33220A on the bus"), Some(""), Some("no answer")));
+    }
+
+    /// A plain file standing in for an instrument file: the question is written over its start, and what follows is read
+    /// as the answer.
+    fn stand_in(name: &str, question: &str, answer: &str) -> std::path::PathBuf {
+        let file = std::env::temp_dir().join(format!("test-equipment-host-{name}-{}", std::process::id()));
+        std::fs::write(&file, format!("{}{answer}\n", "-".repeat(question.len() + 1))).expect("a file");
+        file
+    }
+
+    #[test]
+    fn a_usb_query_goes_to_the_file_the_port_has_now() {
+        let file = stand_in("query", "*OPC?", "1");
+        // the entry still names the file the scan saw, or the port as an earlier version saved it
+        for saved in ["/dev/usbtmc-of-another", "1-2.4", ""] {
+            std::fs::write(&file, "------1\n").expect("a file");
+            let instrument = serde_json::json!({ "id": "usb-1-2-4", "link": "usb", "host": "", "device": saved });
+            let answer = super::send_to(&instrument, "*OPC?", |port| (port == "1-2.4").then(|| file.clone()));
+            assert_eq!(answer.as_deref(), Ok("1"), "{saved}");
+            assert_eq!(std::fs::read(&file).expect("the file"), b"*OPC?\n1\n");
+        }
+        let unplugged = serde_json::json!({ "id": "usb-1-2-4", "link": "usb", "host": "", "device": file.to_string_lossy() });
+        assert_eq!(super::send_to(&unplugged, "*OPC?", |_| None), Err(super::NO_USB_FILE.to_owned()));
+        std::fs::remove_file(file).expect("removed");
+    }
+
+    #[test]
+    fn a_scan_asks_each_usb_instrument_who_it_is() {
+        let file = stand_in("scan", "*IDN?", "Agilent Technologies,33220A,MY1,2.02");
+        let found = super::usb_instruments(&[serde_json::json!({ "port": "3-1", "instrument": true }), serde_json::json!({ "port": "3-2", "instrument": false })], |_| Some(file.clone()));
+        assert_eq!(found.len(), 1);
+        assert_eq!((found[0]["id"].as_str(), found[0]["model"].as_str()), (Some("usb-3-1"), Some("33220A")));
+        assert!(std::fs::read(&file).expect("the file").starts_with(b"*IDN?\n"));
+        std::fs::remove_file(file).expect("removed");
     }
 
     #[test]
