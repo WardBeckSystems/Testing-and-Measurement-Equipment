@@ -145,7 +145,7 @@ fn address_entry(address: Address, identity: Result<String, String>, earlier: Op
 fn identify(address: Address) -> Result<String, String> {
     let address = match address {
         // gpib.rs keeps the turns of the bus
-        Address::Gpib(place) => return crate::gpib::ask(place, "*IDN?"),
+        Address::Gpib(place) => return crate::gpib::ask(place, "*IDN?", patience("*IDN?")),
         Address::Network(address) => address,
     };
     let turn = turn_of(&address.ip().to_string());
@@ -298,7 +298,7 @@ fn send(identifier: &str, command: &str) -> Result<String, String> {
         return ask_usb(Path::new(file), command);
     }
     if instrument["link"] == "gpib" {
-        return crate::gpib::ask(crate::gpib::Address::parse(instrument["device"].as_str().unwrap_or_default())?, command);
+        return crate::gpib::ask(crate::gpib::Address::parse(instrument["device"].as_str().unwrap_or_default())?, command, patience(command));
     }
     let address: Ipv4Addr = instrument["host"].as_str().unwrap_or_default().parse().map_err(|_| "this one takes no queries")?;
     match instrument["link"].as_str().unwrap_or_default() {
@@ -722,6 +722,20 @@ mod tests {
         assert_eq!((known["id"].as_str(), known["link"].as_str(), known["device"].as_str(), known["model"].as_str()), (Some("address-gpib-0-22"), Some("gpib"), Some("gpib:0:22"), Some("3235A")));
         let lost = super::address_entry(address, Err("/dev/gpib0 is not there".to_owned()), Some(&known));
         assert_eq!((lost["model"].as_str(), lost["error"].as_str(), lost["missed"].as_u64()), (Some("3235A"), Some("/dev/gpib0 is not there"), Some(1)));
+    }
+
+    #[test]
+    fn a_query_to_an_instrument_on_a_board_goes_to_the_board() {
+        // only with no file for board 15, so that nothing is ever sent to a real bus
+        if std::path::Path::new("/dev/gpib15").exists() {
+            return;
+        }
+        let address = crate::addresses::parse("gpib:15:22").unwrap();
+        let listed = super::address_entry(address, Err("not asked".to_owned()), None);
+        super::shared().lock().unwrap().instruments.push(listed);
+        let error = super::query("address-gpib-15-22", "*IDN?").expect_err("no board 15");
+        // the library's error and the board's both name the installer
+        assert!(error.contains("install.sh"), "{error}");
     }
 
     #[test]

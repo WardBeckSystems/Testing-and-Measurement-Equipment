@@ -10,12 +10,12 @@ use std::sync::{Mutex, OnceLock};
 /// The most boards linux-gpib numbers, and the highest primary address an instrument takes.
 const MOST_BOARDS: u8 = 16;
 const HIGHEST_PRIMARY: u8 = 30;
-/// The library's numbers for: no secondary address, a time limit of three seconds, the END line with the last byte.
+/// The library's numbers for: no secondary address, the END line with the last byte.
 const NO_SECONDARY: c_int = 0;
-const THREE_SECONDS: c_int = 12;
 const SEND_END: c_int = 1;
-/// The status bits of a call: the last byte of a message has come; the call failed.
+/// The status bits of a call: the last byte of a message has come; the time limit passed; the call failed.
 const STATUS_END: c_int = 1 << 13;
+const STATUS_TIMED_OUT: c_int = 1 << 14;
 const STATUS_ERROR: c_int = 1 << 15;
 /// The most an answer may be, in bytes.
 const LARGEST_ANSWER: usize = 65536;
@@ -44,13 +44,23 @@ impl fmt::Display for Address {
     }
 }
 
+/// The library's number for the shortest of its time limits (3, 10, 30 or 100 seconds) that covers `milliseconds`.
+fn time_limit(milliseconds: u64) -> c_int {
+    match milliseconds {
+        0..=3_000 => 12,
+        3_001..=10_000 => 13,
+        10_001..=30_000 => 14,
+        _ => 15,
+    }
+}
+
 /// What a conversation needs of the bus.
 trait Bus {
-    /// Gives a descriptor for the instrument at `address`.
-    fn open(&self, address: Address) -> Result<c_int, String>;
+    /// Gives a descriptor for the instrument at `address`, whose calls each get the time limit numbered `limit`.
+    fn open(&self, address: Address, limit: c_int) -> Result<c_int, String>;
     fn write(&self, descriptor: c_int, message: &[u8]) -> Result<(), String>;
-    /// Reads into `piece`: how many bytes came, and whether they end the message.
-    fn read(&self, descriptor: c_int, piece: &mut [u8]) -> Result<(usize, bool), String>;
+    /// Reads into `piece`: how many bytes came, and whether they end the message, or why the read failed.
+    fn read(&self, descriptor: c_int, piece: &mut [u8]) -> (usize, Result<bool, String>);
     /// Gives the instrument back to its front panel and lets the descriptor go.
     fn close(&self, descriptor: c_int);
 }
@@ -102,9 +112,9 @@ impl Library {
 }
 
 impl Bus for Library {
-    fn open(&self, address: Address) -> Result<c_int, String> {
+    fn open(&self, address: Address, limit: c_int) -> Result<c_int, String> {
         // SAFETY: numbers only
-        let descriptor = unsafe { (self.ibdev)(address.board.into(), address.primary.into(), NO_SECONDARY, THREE_SECONDS, SEND_END, 0) };
+        let descriptor = unsafe { (self.ibdev)(address.board.into(), address.primary.into(), NO_SECONDARY, limit, SEND_END, 0) };
         if descriptor < 0 {
             return Err(format!("no link to {address} ({}): is the board set up, and are you in the group gpib?", self.failure()));
         }
@@ -115,22 +125,24 @@ impl Bus for Library {
         // SAFETY: the pointer and the length are those of `message`, which the call only reads
         let status = unsafe { (self.ibwrt)(descriptor, message.as_ptr().cast(), message.len() as c_long) };
         if status & STATUS_ERROR != 0 {
-            return Err(format!("the instrument did not take the question ({})", self.failure()));
+            return Err(format!("the instrument did not take the question ({}): is it on, and the board set up with sudo gpib_config?", self.failure()));
         }
         Ok(())
     }
 
-    fn read(&self, descriptor: c_int, piece: &mut [u8]) -> Result<(usize, bool), String> {
+    fn read(&self, descriptor: c_int, piece: &mut [u8]) -> (usize, Result<bool, String>) {
         // SAFETY: the library writes at most `piece.len()` bytes to `piece`
         let status = unsafe { (self.ibrd)(descriptor, piece.as_mut_ptr().cast(), piece.len() as c_long) };
         // SAFETY: only reads this thread's state
         let status_now = unsafe { (self.thread_status)() };
-        if (status | status_now) & STATUS_ERROR != 0 {
-            return Err(format!("the instrument did not answer ({})", self.failure()));
-        }
         // SAFETY: only reads this thread's state
         let count = usize::try_from(unsafe { (self.thread_count)() }).unwrap_or(0).min(piece.len());
-        Ok((count, status & STATUS_END != 0))
+        if (status | status_now) & STATUS_ERROR != 0 {
+            // after the time limit the count is still of the bytes that came; after other errors it may be an error number
+            let came = if (status | status_now) & STATUS_TIMED_OUT != 0 { count } else { 0 };
+            return (came, Err(format!("the instrument did not answer ({})", self.failure())));
+        }
+        (count, Ok(status & STATUS_END != 0))
     }
 
     fn close(&self, descriptor: c_int) {
@@ -142,33 +154,35 @@ impl Bus for Library {
     }
 }
 
-/// One question and its answer.
-fn converse(bus: &impl Bus, address: Address, command: &str) -> Result<String, String> {
-    let descriptor = bus.open(address)?;
+/// One question and its answer, each call given at least `milliseconds`.
+fn converse(bus: &impl Bus, address: Address, command: &str, milliseconds: u64) -> Result<String, String> {
+    let descriptor = bus.open(address, time_limit(milliseconds))?;
     let answer = bus.write(descriptor, format!("{command}\n").as_bytes()).and_then(|()| {
         let mut answer = Vec::new();
         let mut piece = vec![0u8; LARGEST_ANSWER];
         loop {
-            let (count, ended) = bus.read(descriptor, &mut piece)?;
+            let (count, ended) = bus.read(descriptor, &mut piece);
             answer.extend_from_slice(&piece[..count]);
-            if ended || count == 0 || answer.len() >= LARGEST_ANSWER {
-                return Ok(String::from_utf8_lossy(&answer).trim().to_owned());
+            match ended {
+                // some older instruments end with a line feed and no END line: the whole line has come
+                Err(_) if answer.ends_with(b"\n") => break,
+                Err(error) => return Err(error),
+                Ok(ended) if ended || count == 0 || answer.len() >= LARGEST_ANSWER => break,
+                Ok(_) => {}
             }
         }
+        Ok(String::from_utf8_lossy(&answer).trim().to_owned())
     });
     bus.close(descriptor);
     answer.and_then(|answer| if answer.is_empty() { Err("no answer".to_owned()) } else { Ok(answer) })
 }
 
-/// Asks `command` of the instrument at `address`, one question at a time on the computer's boards.
-pub fn ask(address: Address, command: &str) -> Result<String, String> {
+/// Asks `command` of the instrument at `address`, one question at a time on the computer's boards, each call given at
+/// least `milliseconds`.
+pub fn ask(address: Address, command: &str, milliseconds: u64) -> Result<String, String> {
     static TURN: Mutex<()> = Mutex::new(());
     // kept once it loads; a library installed while the host runs is found at the next question
     static LIBRARY: OnceLock<Library> = OnceLock::new();
-    let board = format!("/dev/gpib{}", address.board);
-    if !Path::new(&board).exists() {
-        return Err(format!("{board} is not there: run install.sh if linux-gpib is not installed, set the board in /etc/gpib.conf, then sudo gpib_config"));
-    }
     let _turn = TURN.lock().map_err(|_| "the bus is not free")?;
     let library = match LIBRARY.get() {
         Some(library) => library,
@@ -177,7 +191,12 @@ pub fn ask(address: Address, command: &str) -> Result<String, String> {
             LIBRARY.get_or_init(|| loaded)
         }
     };
-    converse(library, address, command)
+    // the kernel makes all sixteen files when its GPIB module loads, so a file does not show that a board is set up
+    let board = format!("/dev/gpib{}", address.board);
+    if !Path::new(&board).exists() {
+        return Err(format!("{board} is not there: run install.sh if the GPIB kernel modules are not installed, set the board in /etc/gpib.conf, then sudo gpib_config"));
+    }
+    converse(library, address, command, milliseconds)
 }
 
 #[cfg(test)]
@@ -191,16 +210,18 @@ mod tests {
         primary: u8,
         heard: RefCell<Vec<String>>,
         pieces: RefCell<Vec<&'static [u8]>>,
+        limit: RefCell<c_int>,
     }
 
     impl Simulated {
         fn new(pieces: &[&'static [u8]]) -> Simulated {
-            Simulated { primary: 22, heard: RefCell::default(), pieces: RefCell::new(pieces.to_vec()) }
+            Simulated { primary: 22, heard: RefCell::default(), pieces: RefCell::new(pieces.to_vec()), limit: RefCell::default() }
         }
     }
 
     impl Bus for Simulated {
-        fn open(&self, address: Address) -> Result<c_int, String> {
+        fn open(&self, address: Address, limit: c_int) -> Result<c_int, String> {
+            *self.limit.borrow_mut() = limit;
             self.heard.borrow_mut().push(format!("open {address}"));
             Ok(7)
         }
@@ -208,14 +229,15 @@ mod tests {
             self.heard.borrow_mut().push(format!("write {}", String::from_utf8_lossy(message)));
             if self.heard.borrow()[0] == format!("open gpib:0:{}", self.primary) { Ok(()) } else { Err("no listeners".to_owned()) }
         }
-        fn read(&self, _descriptor: c_int, piece: &mut [u8]) -> Result<(usize, bool), String> {
+        fn read(&self, _descriptor: c_int, piece: &mut [u8]) -> (usize, Result<bool, String>) {
             let mut pieces = self.pieces.borrow_mut();
             if pieces.is_empty() {
-                return Err("time limit".to_owned());
+                return (0, Err("time limit".to_owned()));
             }
             let next = pieces.remove(0);
             piece[..next.len()].copy_from_slice(next);
-            Ok((next.len(), pieces.is_empty() && next.ends_with(b"\n")))
+            // a last piece that ends in `;` stands for one with the END line; without it, none is flagged
+            (next.len(), Ok(pieces.is_empty() && next.ends_with(b";")))
         }
         fn close(&self, _descriptor: c_int) {
             self.heard.borrow_mut().push("close".to_owned());
@@ -226,19 +248,36 @@ mod tests {
 
     #[test]
     fn a_simulated_instrument_answers_and_is_given_back() {
-        let bus = Simulated::new(&[b"HEWLETT-PACKARD,3235A,", b"0,1\n"]);
-        assert_eq!(super::converse(&bus, INSTRUMENT, "*IDN?").as_deref(), Ok("HEWLETT-PACKARD,3235A,0,1"));
+        let bus = Simulated::new(&[b"HEWLETT-PACKARD,3235A,", b"0,1;"]);
+        assert_eq!(super::converse(&bus, INSTRUMENT, "*IDN?", 3000).as_deref(), Ok("HEWLETT-PACKARD,3235A,0,1;"));
         assert_eq!(*bus.heard.borrow(), ["open gpib:0:22", "write *IDN?\n", "close"]);
     }
 
     #[test]
     fn a_silent_or_absent_instrument_is_an_error_and_is_still_given_back() {
         let silent = Simulated::new(&[]);
-        assert_eq!(super::converse(&silent, INSTRUMENT, "*IDN?"), Err("time limit".to_owned()));
+        assert_eq!(super::converse(&silent, INSTRUMENT, "*IDN?", 3000), Err("time limit".to_owned()));
         assert_eq!(silent.heard.borrow().last().map(String::as_str), Some("close"));
         let absent = Simulated::new(&[]);
-        assert_eq!(super::converse(&absent, Address { board: 0, primary: 5 }, "*IDN?"), Err("no listeners".to_owned()));
+        assert_eq!(super::converse(&absent, Address { board: 0, primary: 5 }, "*IDN?", 3000), Err("no listeners".to_owned()));
         assert_eq!(absent.heard.borrow().last().map(String::as_str), Some("close"));
+    }
+
+    #[test]
+    fn a_line_without_the_end_line_is_an_answer_and_half_a_line_is_not() {
+        let whole = Simulated::new(&[b"3235A\n"]);
+        assert_eq!(super::converse(&whole, INSTRUMENT, "ID?", 3000).as_deref(), Ok("3235A"));
+        let half = Simulated::new(&[b"32"]);
+        assert_eq!(super::converse(&half, INSTRUMENT, "ID?", 3000), Err("time limit".to_owned()));
+    }
+
+    #[test]
+    fn a_longer_question_gets_a_longer_time_limit() {
+        for (milliseconds, limit) in [(3000, 12), (3250, 13), (8250, 13), (10_250, 14), (30_250, 15)] {
+            let bus = Simulated::new(&[b"1;"]);
+            assert!(super::converse(&bus, INSTRUMENT, "*IDN?", milliseconds).is_ok());
+            assert_eq!(*bus.limit.borrow(), limit, "{milliseconds}");
+        }
     }
 
     #[test]
@@ -252,8 +291,13 @@ mod tests {
 
     #[test]
     fn a_board_that_is_not_there_is_named_in_the_error() {
-        let error = super::ask(Address { board: 15, primary: 22 }, "*IDN?").expect_err("no board 15");
-        assert!(error.starts_with("/dev/gpib15 is not there"), "{error}");
+        // with the kernel's GPIB module loaded the file is there with no board behind it
+        if std::path::Path::new("/dev/gpib15").exists() {
+            return;
+        }
+        let error = super::ask(Address { board: 15, primary: 22 }, "*IDN?", 3000).expect_err("no board 15");
+        let wanted = if Library::load().is_ok() { "/dev/gpib15 is not there" } else { "the GPIB library libgpib.so.0 cannot be used" };
+        assert!(error.starts_with(wanted), "{error}");
     }
 
     /// With linux-gpib installed this finds every function by its name and calls it for a board that is not there; with
@@ -263,7 +307,7 @@ mod tests {
         match Library::load() {
             Ok(library) => {
                 if !std::path::Path::new("/dev/gpib15").exists() {
-                    let asked = super::converse(&library, Address { board: 15, primary: 22 }, "*IDN?");
+                    let asked = super::converse(&library, Address { board: 15, primary: 22 }, "*IDN?", 3000);
                     println!("linux-gpib installed: {asked:?}");
                     assert!(asked.is_err());
                 }
