@@ -121,4 +121,18 @@ mod tests {
         assert_eq!(super::read(&file), [first]);
         std::fs::remove_dir_all(folder).expect("removed");
     }
+
+    #[test]
+    fn the_file_takes_no_more_than_the_most_addresses() {
+        let folder = std::env::temp_dir().join(format!("test-equipment-host-most-addresses-{}", std::process::id()));
+        let file = folder.join("addresses");
+        let address = |last: usize| network(&format!("10.0.0.{last}:5025"));
+        for last in 1..=super::MOST_ADDRESSES {
+            super::set(&file, address(last), true).expect("written");
+        }
+        assert!(super::set(&file, address(super::MOST_ADDRESSES + 1), true).is_err());
+        super::set(&file, address(1), true).expect("one already kept is set again");
+        assert_eq!(super::read(&file).len(), super::MOST_ADDRESSES);
+        std::fs::remove_dir_all(folder).expect("removed");
+    }
 }

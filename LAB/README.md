@@ -34,7 +34,7 @@ fail it gives up and says why in `stopped`.
 
 An instrument a scan does not find (another network, another port) is set by its address: `POST
 /api/lab/instruments/address` with `192.168.1.20` or `192.168.1.20:5025` as the body (port 5025 when none is named;
-local network addresses only, not this computer's own). It stays in the list, with the reason in `error` while it does not answer, until
+local network addresses only, not this computer's own; a kept one that later becomes this computer's own is not asked). It stays in the list, with the reason in `error` while it does not answer, until
 `POST /api/lab/instruments/<id>/forget`. The addresses are kept in `~/.config/test-equipment-host/addresses`. Both
 requests carry the header `X-Lab-Manager: 1`.
 
@@ -46,7 +46,8 @@ that is not set up shows as the library's error instead.
 
 USB instruments (USBTMC, USB Test and Measurement Class): `SCAN` asks each one `*IDN?` through its `/dev/usbtmcN` file,
 and its bucket takes the same queries. One that does not answer is listed with the reason in `error`. `install.sh` adds
-[a udev rule](70-test-equipment-usbtmc.rules) so you may open these files without root.
+[a udev rule](70-test-equipment-usbtmc.rules) so you may open these files without root. An installation
+from before that rule needs `install.sh` run twice: the first run is still the old script, which only fetches the new one.
 
 Serial meters (34401A): `SCAN` sends `SYST:REM`, `*IDN?`, `SYST:LOC` to every USB serial port. Name a meter in its bucket
 (or `POST /api/lab/instruments/<id>/alias`, the name as the body). The name is kept in
