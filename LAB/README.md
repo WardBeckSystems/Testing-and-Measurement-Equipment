@@ -32,6 +32,12 @@ fail it gives up and says why in `stopped`.
 [APK.plugin.instruments.VISA](https://github.com/LikeDotAudio/APK.plugin.instruments.VISA), which `install.sh` fetches into
 `~/.config/test-equipment-host/visa`, each family at the commit [visa-commands.pinned](visa-commands.pinned) names. Self-test and calibration commands are never sent.
 
+An instrument a scan does not find (another network, another port) is set by its address: `POST
+/api/lab/instruments/address` with `192.168.1.20` or `192.168.1.20:5025` as the body (port 5025 when none is named;
+local network addresses only). It stays in the list, with the reason in `error` while it does not answer, until
+`POST /api/lab/instruments/<id>/forget`. The addresses are kept in `~/.config/test-equipment-host/addresses`. Both
+requests carry the header `X-Lab-Manager: 1`.
+
 USB instruments (USBTMC, USB Test and Measurement Class): `SCAN` asks each one `*IDN?` through its `/dev/usbtmcN` file,
 and its bucket takes the same queries. One that does not answer is listed with the reason in `error`. `install.sh` adds
 [a udev rule](70-test-equipment-usbtmc.rules) so you may open these files without root.

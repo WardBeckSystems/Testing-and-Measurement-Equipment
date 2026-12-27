@@ -10,6 +10,7 @@
 //! only from an allowed origin and by a loopback host name, changes nothing without its own request header (which a
 //! browser sends only after a preflight this program answers), and starts only the services of its own compose file and of the compose files of its repository.
 
+mod addresses;
 mod docker;
 mod driver;
 mod drivers;
@@ -140,6 +141,18 @@ fn answer(request: &mut Request) -> (u16, Value) {
             match rest {
                 [identifier, "snapshot"] => match instruments::model(identifier).and_then(|model| snapshot::take(identifier, model)) {
                     Ok(()) => (202, json!({ "asked": "snapshot" })),
+                    Err(error) => (400, json!({ "error": error })),
+                },
+                ["address"] => {
+                    let mut address = String::new();
+                    let read = std::io::Read::read_to_string(&mut std::io::Read::take(request.as_reader(), 256), &mut address);
+                    match read.map_err(|error| error.to_string()).and_then(|_| instruments::set_address(&address)) {
+                        Ok(listed) => (200, listed),
+                        Err(error) => (400, json!({ "error": error })),
+                    }
+                }
+                [identifier, "forget"] => match instruments::forget(identifier) {
+                    Ok(()) => (200, json!({ "asked": "forget" })),
                     Err(error) => (400, json!({ "error": error })),
                 },
                 ["scan"] => {
