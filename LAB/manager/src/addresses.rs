@@ -1,7 +1,10 @@
-//! The network instruments a person names by address, for those a scan does not find: `<host>[:port]` of SCPI (Standard
-//! Commands for Programmable Instruments) over TCP (Transmission Control Protocol), one a line in the file `addresses`
-//! of the host's settings folder. Only addresses of a local network are taken.
+//! The instruments a person names by address, for those a scan does not find, one a line in the file `addresses` of the
+//! host's settings folder: `<host>[:port]` of SCPI (Standard Commands for Programmable Instruments) over TCP (Transmission
+//! Control Protocol), on a local network only, or `gpib:<board>:<primary address>` on a GPIB (General Purpose Interface
+//! Bus) board of this computer.
 
+use crate::gpib;
+use std::fmt;
 use std::net::{Ipv4Addr, SocketAddrV4};
 use std::path::{Path, PathBuf};
 
@@ -10,8 +13,33 @@ const SCPI_PORT: u16 = 5025;
 /// The most addresses the file keeps: each is asked again at every scan.
 const MOST_ADDRESSES: usize = 32;
 
-/// The address `text` names: an IPv4 (Internet Protocol version 4) address of a local network, and a port.
-pub fn parse(text: &str) -> Result<SocketAddrV4, String> {
+/// Where an instrument set by hand is.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Address {
+    Network(SocketAddrV4),
+    Gpib(gpib::Address),
+}
+
+impl fmt::Display for Address {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Address::Network(address) => address.fmt(formatter),
+            Address::Gpib(address) => address.fmt(formatter),
+        }
+    }
+}
+
+/// The address `text` names.
+pub fn parse(text: &str) -> Result<Address, String> {
+    if text.trim().starts_with("gpib:") {
+        gpib::Address::parse(text).map(Address::Gpib)
+    } else {
+        parse_network(text).map(Address::Network)
+    }
+}
+
+/// An IPv4 (Internet Protocol version 4) address of a local network, and a port.
+fn parse_network(text: &str) -> Result<SocketAddrV4, String> {
     let (host, port) = match text.trim().split_once(':') {
         Some((host, port)) => (host, port.parse::<u16>().ok().filter(|port| *port > 0)),
         None => (text.trim(), Some(SCPI_PORT)),
@@ -29,12 +57,12 @@ pub fn file() -> PathBuf {
 }
 
 /// The addresses `file` keeps; a line that is none is passed over.
-pub fn read(file: &Path) -> Vec<SocketAddrV4> {
+pub fn read(file: &Path) -> Vec<Address> {
     std::fs::read_to_string(file).unwrap_or_default().lines().filter_map(|line| parse(line).ok()).collect()
 }
 
 /// Keeps `address` in `file` (`keep`), or takes it out.
-pub fn set(file: &Path, address: SocketAddrV4, keep: bool) -> Result<(), String> {
+pub fn set(file: &Path, address: Address, keep: bool) -> Result<(), String> {
     let mut addresses = read(file);
     addresses.retain(|kept| *kept != address);
     if keep {
@@ -52,11 +80,16 @@ pub fn set(file: &Path, address: SocketAddrV4, keep: bool) -> Result<(), String>
 
 #[cfg(test)]
 mod tests {
+    fn network(text: &str) -> super::Address {
+        super::Address::Network(text.parse().unwrap())
+    }
+
     #[test]
     fn an_address_of_the_local_network_is_taken() {
-        assert_eq!(super::parse(" 192.168.1.20\n"), Ok("192.168.1.20:5025".parse().unwrap()));
-        assert_eq!(super::parse("10.0.0.5:5555"), Ok("10.0.0.5:5555".parse().unwrap()));
-        assert_eq!(super::parse("169.254.3.4"), Ok("169.254.3.4:5025".parse().unwrap()));
+        assert_eq!(super::parse(" 192.168.1.20\n"), Ok(network("192.168.1.20:5025")));
+        assert_eq!(super::parse("10.0.0.5:5555"), Ok(network("10.0.0.5:5555")));
+        assert_eq!(super::parse("169.254.3.4"), Ok(network("169.254.3.4:5025")));
+        assert_eq!(super::parse("gpib:0:22").map(|address| address.to_string()), Ok("gpib:0:22".to_owned()));
         for wrong in ["8.8.8.8", "127.0.0.1:22", "scope.local", "192.168.1.20:0", "192.168.1.20:70000", "192.168.1.20 5025", ""] {
             assert!(super::parse(wrong).is_err(), "{wrong}");
         }
@@ -66,7 +99,7 @@ mod tests {
     fn the_file_keeps_each_address_once_and_forgets_it() {
         let folder = std::env::temp_dir().join(format!("test-equipment-host-addresses-{}", std::process::id()));
         let file = folder.join("addresses");
-        let (first, second) = ("10.0.0.5:5025".parse().unwrap(), "10.0.0.6:5555".parse().unwrap());
+        let (first, second) = (network("10.0.0.5:5025"), super::parse("gpib:0:22").unwrap());
         for address in [first, second, first] {
             super::set(&file, address, true).expect("written");
         }
