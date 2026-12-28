@@ -1,11 +1,13 @@
 //! The instruments this computer reaches: on the local network by SCPI (Standard Commands for Programmable
 //! Instruments) and VXI-11 (the instrument bus over the network), on the GPIB (General Purpose Interface Bus) bus of
-//! an Agilent E5810 gateway, and on USB (Universal Serial Bus, usbtmc.rs). A scan only asks; queries only (ending in `?`).
+//! an Agilent E5810 gateway or a board of this computer (gpib.rs), and on USB (Universal Serial Bus, usbtmc.rs). A scan
+//! only asks; queries only (ending in `?`).
 
+use crate::addresses::Address;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
-use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpStream};
+use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -32,7 +34,7 @@ struct State {
     scanned: bool,
     instruments: Vec<Value>,
     /// The addresses set by hand while the scan ran: what they said then is newer than what the scan heard.
-    set_while_scanning: Vec<SocketAddrV4>,
+    set_while_scanning: Vec<Address>,
 }
 
 fn saved_file() -> PathBuf {
@@ -110,7 +112,7 @@ pub fn scan() {
 
 /// Makes the list of a scan's end: `found` is what the scan found, `answers` what the addresses set by hand said to it,
 /// `addresses` those the file keeps now.
-fn end_scan(state: &mut State, found: Vec<Value>, mut answers: Vec<(SocketAddrV4, Result<String, String>)>, addresses: &[SocketAddrV4]) {
+fn end_scan(state: &mut State, found: Vec<Value>, mut answers: Vec<(Address, Result<String, String>)>, addresses: &[Address]) {
     let found = with_missed(&state.instruments, found);
     answers.retain(|(asked, _)| !state.set_while_scanning.contains(asked));
     let mut found = settle(found, answers, &state.instruments, addresses);
@@ -121,14 +123,23 @@ fn end_scan(state: &mut State, found: Vec<Value>, mut answers: Vec<(SocketAddrV4
 }
 
 /// The identifier of the instrument set by hand at `address`.
-fn address_identifier(address: SocketAddrV4) -> String {
-    format!("address-{}-{}", address.ip().to_string().replace('.', "-"), address.port())
+fn address_identifier(address: Address) -> String {
+    format!("address-{}", address.to_string().replace(['.', ':'], "-"))
 }
 
 /// One instrument set by hand, from what it said to `*IDN?`. It stays in the list when it gives no answer: `error` says
 /// why, `missed` counts as for a scanned one, and the identity it gave before is kept.
-fn address_entry(address: SocketAddrV4, identity: Result<String, String>, earlier: Option<&Value>) -> Value {
-    let mut listed = entry(identity.as_deref().unwrap_or_default(), *address.ip(), "scpi", address.port(), "", "LAN");
+fn address_entry(address: Address, identity: Result<String, String>, earlier: Option<&Value>) -> Value {
+    let said = identity.as_deref().unwrap_or_default();
+    let mut listed = match address {
+        Address::Network(address) => entry(said, *address.ip(), "scpi", address.port(), "", "LAN"),
+        Address::Gpib(place) => {
+            let [maker, model, serial, firmware] = identity_parts(said);
+            // not "GPIB": the face takes that for a gateway's bus
+            json!({ "maker": maker, "model": model, "serial": serial, "firmware": firmware, "host": "", "link": "gpib", "port": 0,
+                    "device": place.to_string(), "through": "GPIB BOARD" })
+        }
+    };
     listed["id"] = json!(address_identifier(address));
     listed["manual"] = json!(true);
     listed["missed"] = json!(0);
@@ -144,33 +155,44 @@ fn address_entry(address: SocketAddrV4, identity: Result<String, String>, earlie
 }
 
 /// Asks the instrument at `address` who it is, in its turn.
-fn identify(address: SocketAddrV4) -> Result<String, String> {
+fn identify(address: Address) -> Result<String, String> {
+    let address = match address {
+        // gpib.rs keeps the turns of the bus
+        Address::Gpib(place) => return crate::gpib::ask(place, "*IDN?", patience("*IDN?")),
+        Address::Network(address) => address,
+    };
     let turn = turn_of(&address.ip().to_string());
     let _turn = turn.lock().map_err(|_| "the instrument is not free")?;
     ask_socket(*address.ip(), address.port(), "*IDN?")
 }
 
+/// Tells if `address` is one of this computer itself; a place on a GPIB board never is.
+fn is_own(address: Address) -> bool {
+    matches!(address, Address::Network(network) if crate::addresses::is_own(*network.ip()))
+}
+
 /// What the list holds for `address`: the entry set by hand there, or else the one a scan found there.
-fn earlier_at(instruments: &[Value], address: SocketAddrV4) -> Option<&Value> {
+fn earlier_at(instruments: &[Value], address: Address) -> Option<&Value> {
     let identifier = address_identifier(address);
     let by_hand = instruments.iter().find(|instrument| instrument["id"] == identifier);
     by_hand.or_else(|| instruments.iter().find(|instrument| is_at(instrument, address)))
 }
 
 /// Each address set by hand, asked side by side. One that has become this computer's own since it was set is not asked.
-fn on_addresses(addresses: Vec<SocketAddrV4>) -> Vec<(SocketAddrV4, Result<String, String>)> {
-    let workers: Vec<_> = addresses.into_iter().map(|address| (address, thread::spawn(move || if crate::addresses::is_own(*address.ip()) { Err(OWN_ADDRESS.to_owned()) } else { identify(address) }))).collect();
+fn on_addresses(addresses: Vec<Address>) -> Vec<(Address, Result<String, String>)> {
+    let workers: Vec<_> = addresses.into_iter().map(|address| (address, thread::spawn(move || if is_own(address) { Err(OWN_ADDRESS.to_owned()) } else { identify(address) }))).collect();
     workers.into_iter().map(|(address, worker)| (address, worker.join().unwrap_or_else(|_| Err("not asked".to_owned())))).collect()
 }
 
-/// Tells if `instrument` is asked over SCPI at `address`.
-fn is_at(instrument: &Value, address: SocketAddrV4) -> bool {
+/// Tells if `instrument` is one a scan found over SCPI at `address`.
+fn is_at(instrument: &Value, address: Address) -> bool {
+    let Address::Network(address) = address else { return false };
     instrument["link"] == "scpi" && instrument["host"] == address.ip().to_string() && instrument["port"] == address.port()
 }
 
 /// The list of a scan with the addresses set by hand in it, each once: `answers` is what they said during the scan,
 /// `before` the list as it stands, `addresses` those the file keeps now.
-fn settle(mut found: Vec<Value>, answers: Vec<(SocketAddrV4, Result<String, String>)>, before: &[Value], addresses: &[SocketAddrV4]) -> Vec<Value> {
+fn settle(mut found: Vec<Value>, answers: Vec<(Address, Result<String, String>)>, before: &[Value], addresses: &[Address]) -> Vec<Value> {
     found.retain(|instrument| instrument["manual"] != true && !addresses.iter().any(|address| is_at(instrument, *address)));
     for address in addresses {
         let earlier = earlier_at(before, *address);
@@ -183,10 +205,10 @@ fn settle(mut found: Vec<Value>, answers: Vec<(SocketAddrV4, Result<String, Stri
     found
 }
 
-/// Sets an instrument's address by hand (`<host>[:port]`), asks it who it is, and gives its entry in the list.
+/// Sets an instrument's address by hand (`<host>[:port]` or `gpib:<board>:<primary address>`), asks it who it is, and gives its entry in the list.
 pub fn set_address(text: &str) -> Result<Value, String> {
     let address = crate::addresses::parse(text)?;
-    if crate::addresses::is_own(*address.ip()) {
+    if is_own(address) {
         return Err(OWN_ADDRESS.to_owned());
     }
     let identity = identify(address);
@@ -197,7 +219,7 @@ pub fn set_address(text: &str) -> Result<Value, String> {
 }
 
 /// Keeps `address` in `file`, and lists what it said in place of what was listed there.
-fn keep_address(state: &mut State, file: &Path, address: SocketAddrV4, identity: Result<String, String>) -> Result<Value, String> {
+fn keep_address(state: &mut State, file: &Path, address: Address, identity: Result<String, String>) -> Result<Value, String> {
     crate::addresses::set(file, address, true)?;
     let listed = address_entry(address, identity, earlier_at(&state.instruments, address));
     state.instruments.retain(|instrument| instrument["id"] != listed["id"] && !is_at(instrument, address));
@@ -316,6 +338,9 @@ fn send_to(instrument: &Value, command: &str, node: impl Fn(&str) -> Option<Path
     if instrument["link"] == "usb" {
         let port = usb_port(instrument["id"].as_str().unwrap_or_default()).ok_or(NO_USB_FILE)?;
         return ask_usb(&port, command, node);
+    }
+    if instrument["link"] == "gpib" {
+        return crate::gpib::ask(crate::gpib::Address::parse(instrument["device"].as_str().unwrap_or_default())?, command, patience(command));
     }
     let address: Ipv4Addr = instrument["host"].as_str().unwrap_or_default().parse().map_err(|_| "this one takes no queries")?;
     // an address set by hand may have become this computer's own since
@@ -686,7 +711,7 @@ mod tests {
     }
 
     /// A simulated network instrument on the loopback: it keeps each line it is sent, and answers `*IDN?` unless silent.
-    fn simulated(silent: bool) -> (std::net::SocketAddrV4, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+    fn simulated(silent: bool) -> (crate::addresses::Address, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
         use std::io::{BufRead, Write};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a free port");
         let address: std::net::SocketAddrV4 = listener.local_addr().expect("an address").to_string().parse().expect("IPv4");
@@ -706,7 +731,7 @@ mod tests {
                 }
             }
         });
-        (address, heard)
+        (crate::addresses::Address::Network(address), heard)
     }
 
     #[test]
@@ -741,8 +766,8 @@ mod tests {
 
     #[test]
     fn an_address_set_by_hand_is_listed_once_and_leaves_when_forgotten() {
-        let address: std::net::SocketAddrV4 = "10.0.0.5:5025".parse().unwrap();
-        let scanned = super::entry("Maker,Model,1,2", *address.ip(), "scpi", 5025, "", "LAN");
+        let address = crate::addresses::parse("10.0.0.5:5025").unwrap();
+        let scanned = super::entry("Maker,Model,1,2", "10.0.0.5".parse().unwrap(), "scpi", 5025, "", "LAN");
         let answers = vec![(address, Ok("Maker,Model,1,2".to_owned()))];
         let listed = super::settle(vec![scanned.clone()], answers.clone(), &[], &[address]);
         assert_eq!(listed.len(), 1);
@@ -751,6 +776,29 @@ mod tests {
         assert_eq!(super::settle(Vec::new(), Vec::new(), &listed, &[address]), listed);
         // forgotten while the scan ran
         assert!(super::settle(listed.clone(), answers, &listed, &[]).is_empty());
+    }
+
+    #[test]
+    fn an_instrument_on_a_board_shows_its_identity_or_why_it_gave_none() {
+        let address = crate::addresses::parse("gpib:0:22").unwrap();
+        let known = super::address_entry(address, Ok("HEWLETT-PACKARD,3235A,0,1".to_owned()), None);
+        assert_eq!((known["id"].as_str(), known["link"].as_str(), known["device"].as_str(), known["model"].as_str()), (Some("address-gpib-0-22"), Some("gpib"), Some("gpib:0:22"), Some("3235A")));
+        let lost = super::address_entry(address, Err("/dev/gpib0 is not there".to_owned()), Some(&known));
+        assert_eq!((lost["model"].as_str(), lost["error"].as_str(), lost["missed"].as_u64()), (Some("3235A"), Some("/dev/gpib0 is not there"), Some(1)));
+    }
+
+    #[test]
+    fn a_query_to_an_instrument_on_a_board_goes_to_the_board() {
+        // only with no file for board 15, so that nothing is ever sent to a real bus
+        if std::path::Path::new("/dev/gpib15").exists() {
+            return;
+        }
+        let address = crate::addresses::parse("gpib:15:22").unwrap();
+        let listed = super::address_entry(address, Err("not asked".to_owned()), None);
+        super::shared().lock().unwrap().instruments.push(listed);
+        let error = super::query("address-gpib-15-22", "*IDN?").expect_err("no board 15");
+        // the library's error and the board's both name the installer
+        assert!(error.contains("install.sh"), "{error}");
     }
 
     #[test]
@@ -774,8 +822,8 @@ mod tests {
     #[test]
     fn an_address_is_kept_with_the_identity_a_scan_read_there_and_then_forgotten() {
         let (folder, file) = scratch_file("keep");
-        let address: std::net::SocketAddrV4 = "10.0.0.5:5025".parse().unwrap();
-        let scanned = super::entry("Maker,Model,1,2", *address.ip(), "scpi", 5025, "", "LAN");
+        let address = crate::addresses::parse("10.0.0.5:5025").unwrap();
+        let scanned = super::entry("Maker,Model,1,2", "10.0.0.5".parse().unwrap(), "scpi", 5025, "", "LAN");
         let mut state = held(vec![scanned], false);
         let listed = super::keep_address(&mut state, &file, address, Err("no answer".to_owned())).expect("kept");
         assert_eq!((listed["model"].as_str(), listed["error"].as_str()), (Some("Model"), Some("no answer")));
@@ -790,7 +838,7 @@ mod tests {
     #[test]
     fn a_scan_does_not_overwrite_an_answer_given_while_it_ran() {
         let (folder, file) = scratch_file("during");
-        let address: std::net::SocketAddrV4 = "10.0.0.5:5025".parse().unwrap();
+        let address = crate::addresses::parse("10.0.0.5:5025").unwrap();
         let old = vec![(address, Err("no answer".to_owned()))];
         let mut state = held(Vec::new(), true);
         let listed = super::keep_address(&mut state, &file, address, Ok("Maker,Model,1,2".to_owned())).expect("kept");

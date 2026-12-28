@@ -38,6 +38,12 @@ local network addresses only, not this computer's own; a kept one that later bec
 `POST /api/lab/instruments/<id>/forget`. The addresses are kept in `~/.config/test-equipment-host/addresses`. Both
 requests carry the header `X-Lab-Manager: 1`.
 
+An instrument on a GPIB (General Purpose Interface Bus) board of this computer is set the same way, with
+`gpib:<board>:<primary address>` as the body (`gpib:0:22`); a scan does not search the board's bus. `install.sh` installs
+the linux-gpib library; the board is set in `/etc/gpib.conf`. Without the library, or without the board's `/dev/gpibN`
+file, the entry's `error` says which is missing. The kernel makes those files when its GPIB module loads, so a board
+that is not set up shows as the library's error instead.
+
 USB instruments (USBTMC, USB Test and Measurement Class): `SCAN` asks each one `*IDN?` through its `/dev/usbtmcN` file,
 and its bucket takes the same queries. One that does not answer is listed with the reason in `error`. `install.sh` adds
 [a udev rule](70-test-equipment-usbtmc.rules) so you may open these files without root. An installation

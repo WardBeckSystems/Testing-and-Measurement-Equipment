@@ -12,6 +12,7 @@
 
 mod addresses;
 mod docker;
+mod gpib;
 mod driver;
 mod drivers;
 mod transport;
