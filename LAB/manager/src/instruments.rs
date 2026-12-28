@@ -5,7 +5,7 @@
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
-use std::net::{Ipv4Addr, SocketAddr, TcpStream};
+use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -24,10 +24,15 @@ const MOST_MISSES: u64 = 2;
 /// What is wrong with a USB instrument that has no file to ask it through.
 const NO_USB_FILE: &str = "no /dev/usbtmc file for it: is it still plugged in, and is the kernel module usbtmc loaded?";
 
+/// Why an address of this computer is not asked.
+const OWN_ADDRESS: &str = "that is this computer's own address, not an instrument's";
+
 struct State {
     scanning: bool,
     scanned: bool,
     instruments: Vec<Value>,
+    /// The addresses set by hand while the scan ran: what they said then is newer than what the scan heard.
+    set_while_scanning: Vec<SocketAddrV4>,
 }
 
 fn saved_file() -> PathBuf {
@@ -39,7 +44,7 @@ fn shared() -> &'static Mutex<State> {
     static STATE: OnceLock<Mutex<State>> = OnceLock::new();
     STATE.get_or_init(|| {
         let saved: Option<Vec<Value>> = std::fs::read(saved_file()).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok());
-        Mutex::new(State { scanning: false, scanned: saved.is_some(), instruments: saved.unwrap_or_default() })
+        Mutex::new(State { scanning: false, scanned: saved.is_some(), instruments: saved.unwrap_or_default(), set_while_scanning: Vec::new() })
     })
 }
 
@@ -81,27 +86,143 @@ pub fn scan() {
             return;
         }
         state.scanning = true;
+        state.set_while_scanning.clear();
     }
     thread::spawn(|| {
         let mut found = on_network();
+        let by_hand = on_addresses(crate::addresses::read(&crate::addresses::file()));
         found.extend(on_usb());
         found.extend(on_serial());
         if let Some((node, name)) = crate::puck::find() {
             found.push(json!({ "id": "puck", "maker": "3Dconnexion", "model": name.trim_start_matches("3Dconnexion "), "serial": "", "firmware": "",
                                "host": "", "link": "puck", "port": 0, "device": node.to_string_lossy(), "through": "USB" }));
         }
-        // the scan is the only writer of the list, and only one runs at a time
-        let before = shared().lock().expect("the instrument list").instruments.clone();
-        let mut found = with_missed(&before, found);
-        found.sort_by_key(|instrument| instrument["id"].as_str().unwrap_or_default().to_owned());
         let mut state = shared().lock().expect("the instrument list");
+        // the addresses are read again: one may have been set or forgotten while the scan ran
+        end_scan(&mut state, found, by_hand, &crate::addresses::read(&crate::addresses::file()));
         // a name given while the scan ran stands
-        for instrument in found.iter_mut().filter(|instrument| instrument["link"] == "serial") {
+        for instrument in state.instruments.iter_mut().filter(|instrument| instrument["link"] == "serial") {
             instrument["alias"] = json!(crate::serial::alias(instrument["device"].as_str().unwrap_or_default()));
         }
-        save(&found);
-        *state = State { scanning: false, scanned: true, instruments: found };
+        save(&state.instruments);
     });
+}
+
+/// Makes the list of a scan's end: `found` is what the scan found, `answers` what the addresses set by hand said to it,
+/// `addresses` those the file keeps now.
+fn end_scan(state: &mut State, found: Vec<Value>, mut answers: Vec<(SocketAddrV4, Result<String, String>)>, addresses: &[SocketAddrV4]) {
+    let found = with_missed(&state.instruments, found);
+    answers.retain(|(asked, _)| !state.set_while_scanning.contains(asked));
+    let mut found = settle(found, answers, &state.instruments, addresses);
+    found.sort_by_key(|instrument| instrument["id"].as_str().unwrap_or_default().to_owned());
+    state.instruments = found;
+    state.scanning = false;
+    state.scanned = true;
+}
+
+/// The identifier of the instrument set by hand at `address`.
+fn address_identifier(address: SocketAddrV4) -> String {
+    format!("address-{}-{}", address.ip().to_string().replace('.', "-"), address.port())
+}
+
+/// One instrument set by hand, from what it said to `*IDN?`. It stays in the list when it gives no answer: `error` says
+/// why, `missed` counts as for a scanned one, and the identity it gave before is kept.
+fn address_entry(address: SocketAddrV4, identity: Result<String, String>, earlier: Option<&Value>) -> Value {
+    let mut listed = entry(identity.as_deref().unwrap_or_default(), *address.ip(), "scpi", address.port(), "", "LAN");
+    listed["id"] = json!(address_identifier(address));
+    listed["manual"] = json!(true);
+    listed["missed"] = json!(0);
+    if let Err(error) = identity {
+        for name in ["maker", "model", "serial", "firmware"] {
+            listed[name] = json!(earlier.and_then(|earlier| earlier[name].as_str()).unwrap_or_default());
+        }
+        let missed = earlier.and_then(|earlier| earlier["missed"].as_u64()).unwrap_or(0) + 1;
+        listed["missed"] = json!(missed.min(MOST_MISSES));
+        listed["error"] = json!(error);
+    }
+    listed
+}
+
+/// Asks the instrument at `address` who it is, in its turn.
+fn identify(address: SocketAddrV4) -> Result<String, String> {
+    let turn = turn_of(&address.ip().to_string());
+    let _turn = turn.lock().map_err(|_| "the instrument is not free")?;
+    ask_socket(*address.ip(), address.port(), "*IDN?")
+}
+
+/// What the list holds for `address`: the entry set by hand there, or else the one a scan found there.
+fn earlier_at(instruments: &[Value], address: SocketAddrV4) -> Option<&Value> {
+    let identifier = address_identifier(address);
+    let by_hand = instruments.iter().find(|instrument| instrument["id"] == identifier);
+    by_hand.or_else(|| instruments.iter().find(|instrument| is_at(instrument, address)))
+}
+
+/// Each address set by hand, asked side by side. One that has become this computer's own since it was set is not asked.
+fn on_addresses(addresses: Vec<SocketAddrV4>) -> Vec<(SocketAddrV4, Result<String, String>)> {
+    let workers: Vec<_> = addresses.into_iter().map(|address| (address, thread::spawn(move || if crate::addresses::is_own(*address.ip()) { Err(OWN_ADDRESS.to_owned()) } else { identify(address) }))).collect();
+    workers.into_iter().map(|(address, worker)| (address, worker.join().unwrap_or_else(|_| Err("not asked".to_owned())))).collect()
+}
+
+/// Tells if `instrument` is asked over SCPI at `address`.
+fn is_at(instrument: &Value, address: SocketAddrV4) -> bool {
+    instrument["link"] == "scpi" && instrument["host"] == address.ip().to_string() && instrument["port"] == address.port()
+}
+
+/// The list of a scan with the addresses set by hand in it, each once: `answers` is what they said during the scan,
+/// `before` the list as it stands, `addresses` those the file keeps now.
+fn settle(mut found: Vec<Value>, answers: Vec<(SocketAddrV4, Result<String, String>)>, before: &[Value], addresses: &[SocketAddrV4]) -> Vec<Value> {
+    found.retain(|instrument| instrument["manual"] != true && !addresses.iter().any(|address| is_at(instrument, *address)));
+    for address in addresses {
+        let earlier = earlier_at(before, *address);
+        match answers.iter().find(|(asked, _)| asked == address) {
+            Some((_, identity)) => found.push(address_entry(*address, identity.clone(), earlier)),
+            // set while the scan ran
+            None => found.extend(earlier.cloned()),
+        }
+    }
+    found
+}
+
+/// Sets an instrument's address by hand (`<host>[:port]`), asks it who it is, and gives its entry in the list.
+pub fn set_address(text: &str) -> Result<Value, String> {
+    let address = crate::addresses::parse(text)?;
+    if crate::addresses::is_own(*address.ip()) {
+        return Err(OWN_ADDRESS.to_owned());
+    }
+    let identity = identify(address);
+    let mut state = shared().lock().expect("the instrument list");
+    let listed = keep_address(&mut state, &crate::addresses::file(), address, identity)?;
+    save(&state.instruments);
+    Ok(listed)
+}
+
+/// Keeps `address` in `file`, and lists what it said in place of what was listed there.
+fn keep_address(state: &mut State, file: &Path, address: SocketAddrV4, identity: Result<String, String>) -> Result<Value, String> {
+    crate::addresses::set(file, address, true)?;
+    let listed = address_entry(address, identity, earlier_at(&state.instruments, address));
+    state.instruments.retain(|instrument| instrument["id"] != listed["id"] && !is_at(instrument, address));
+    state.instruments.push(listed.clone());
+    state.instruments.sort_by_key(|instrument| instrument["id"].as_str().unwrap_or_default().to_owned());
+    if state.scanning {
+        state.set_while_scanning.push(address);
+    }
+    Ok(listed)
+}
+
+/// Forgets the address of the instrument `identifier`, which was set by hand, and takes it from the list.
+pub fn forget(identifier: &str) -> Result<(), String> {
+    let mut state = shared().lock().expect("the instrument list");
+    drop_address(&mut state, &crate::addresses::file(), identifier)?;
+    save(&state.instruments);
+    Ok(())
+}
+
+/// Takes the address of the instrument `identifier` out of `file`, and the instrument from the list.
+fn drop_address(state: &mut State, file: &Path, identifier: &str) -> Result<(), String> {
+    let address = crate::addresses::read(file).into_iter().find(|address| address_identifier(*address) == identifier);
+    crate::addresses::set(file, address.ok_or("no address was set by hand for this one")?, false)?;
+    state.instruments.retain(|instrument| instrument["id"] != identifier);
+    Ok(())
 }
 
 /// Keeps the list for the host's next start.
@@ -197,6 +318,10 @@ fn send_to(instrument: &Value, command: &str, node: impl Fn(&str) -> Option<Path
         return ask_usb(&port, command, node);
     }
     let address: Ipv4Addr = instrument["host"].as_str().unwrap_or_default().parse().map_err(|_| "this one takes no queries")?;
+    // an address set by hand may have become this computer's own since
+    if instrument["manual"] == true && crate::addresses::is_own(address) {
+        return Err(OWN_ADDRESS.to_owned());
+    }
     match instrument["link"].as_str().unwrap_or_default() {
         "scpi" => {
             // one question at a time to each instrument: many take one connection only
@@ -558,6 +683,125 @@ mod tests {
                                               "host": "", "link": "usb", "port": 0, "device": "/dev/usbtmc0", "through": "USB" }));
         let silent = super::usb_entry(&device, None, Err("no answer".to_owned()));
         assert_eq!((silent["model"].as_str(), silent["device"].as_str(), silent["error"].as_str()), (Some("33220A on the bus"), Some(""), Some("no answer")));
+    }
+
+    /// A simulated network instrument on the loopback: it keeps each line it is sent, and answers `*IDN?` unless silent.
+    fn simulated(silent: bool) -> (std::net::SocketAddrV4, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+        use std::io::{BufRead, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a free port");
+        let address: std::net::SocketAddrV4 = listener.local_addr().expect("an address").to_string().parse().expect("IPv4");
+        let heard = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let kept = heard.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let mut lines = std::io::BufReader::new(stream);
+                let mut line = String::new();
+                // until the host hangs up: a silent instrument holds the line open
+                while lines.read_line(&mut line).is_ok_and(|count| count > 0) {
+                    kept.lock().unwrap().push(line.clone());
+                    if !silent && line == "*IDN?\n" {
+                        let _ = lines.get_mut().write_all(b"Keysight Technologies,34465A,MY2,A.03\n");
+                    }
+                    line.clear();
+                }
+            }
+        });
+        (address, heard)
+    }
+
+    #[test]
+    fn a_simulated_instrument_gives_its_identity_and_takes_only_queries() {
+        let (address, heard) = simulated(false);
+        let listed = super::address_entry(address, super::identify(address), None);
+        assert_eq!((listed["maker"].as_str(), listed["model"].as_str(), listed["serial"].as_str()), (Some("Keysight Technologies"), Some("34465A"), Some("MY2")));
+        assert_eq!((listed["missed"].as_u64(), listed.get("error")), (Some(0), None));
+        let identifier = listed["id"].as_str().unwrap().to_owned();
+        super::shared().lock().unwrap().instruments.push(listed.clone());
+        // the loopback is this computer's own, so as an address set by hand it is asked nothing
+        assert_eq!(super::query(&identifier, "*IDN?"), Err(super::OWN_ADDRESS.to_owned()));
+        // then as a scanned one
+        super::shared().lock().unwrap().instruments.iter_mut().filter(|held| held["id"] == listed["id"]).for_each(|held| held["manual"] = false.into());
+        assert_eq!(super::query(&identifier, "*IDN?").as_deref(), Ok("Keysight Technologies,34465A,MY2,A.03"));
+        for refused in ["OUTPUT ON", "*RST", "*RST;*IDN?", "*TST?", "*IDN?\nOUTPUT ON"] {
+            assert!(super::query(&identifier, refused).is_err(), "{refused}");
+        }
+        assert_eq!(*heard.lock().unwrap(), ["*IDN?\n", "*IDN?\n"]);
+    }
+
+    #[test]
+    fn a_silent_instrument_stays_listed_with_its_error_and_its_name() {
+        let (address, heard) = simulated(true);
+        let earlier = serde_json::json!({ "maker": "Keysight Technologies", "model": "34465A", "missed": 0 });
+        let once = super::address_entry(address, super::identify(address), Some(&earlier));
+        assert_eq!((once["model"].as_str(), once["error"].as_str(), once["missed"].as_u64()), (Some("34465A"), Some("no answer"), Some(1)));
+        assert_eq!(*heard.lock().unwrap(), ["*IDN?\n"]);
+        let often = super::address_entry(address, Err("no answer".to_owned()), Some(&serde_json::json!({ "missed": 2 })));
+        assert_eq!(often["missed"].as_u64(), Some(2));
+    }
+
+    #[test]
+    fn an_address_set_by_hand_is_listed_once_and_leaves_when_forgotten() {
+        let address: std::net::SocketAddrV4 = "10.0.0.5:5025".parse().unwrap();
+        let scanned = super::entry("Maker,Model,1,2", *address.ip(), "scpi", 5025, "", "LAN");
+        let answers = vec![(address, Ok("Maker,Model,1,2".to_owned()))];
+        let listed = super::settle(vec![scanned.clone()], answers.clone(), &[], &[address]);
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0]["id"], "address-10-0-0-5-5025");
+        // set while the scan ran, and not asked by it
+        assert_eq!(super::settle(Vec::new(), Vec::new(), &listed, &[address]), listed);
+        // forgotten while the scan ran
+        assert!(super::settle(listed.clone(), answers, &listed, &[]).is_empty());
+    }
+
+    #[test]
+    fn a_kept_address_that_is_now_this_computers_own_is_not_asked() {
+        let (address, heard) = simulated(false);
+        assert_eq!(super::on_addresses(vec![address]), [(address, Err(super::OWN_ADDRESS.to_owned()))]);
+        assert!(heard.lock().unwrap().is_empty());
+    }
+
+    fn held(instruments: Vec<serde_json::Value>, scanning: bool) -> super::State {
+        super::State { scanning, scanned: false, instruments, set_while_scanning: Vec::new() }
+    }
+
+    /// A file of addresses of its own for the test `name`, in a folder to remove afterwards.
+    fn scratch_file(name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+        let folder = std::env::temp_dir().join(format!("test-equipment-host-{name}-{}", std::process::id()));
+        let file = folder.join("addresses");
+        (folder, file)
+    }
+
+    #[test]
+    fn an_address_is_kept_with_the_identity_a_scan_read_there_and_then_forgotten() {
+        let (folder, file) = scratch_file("keep");
+        let address: std::net::SocketAddrV4 = "10.0.0.5:5025".parse().unwrap();
+        let scanned = super::entry("Maker,Model,1,2", *address.ip(), "scpi", 5025, "", "LAN");
+        let mut state = held(vec![scanned], false);
+        let listed = super::keep_address(&mut state, &file, address, Err("no answer".to_owned())).expect("kept");
+        assert_eq!((listed["model"].as_str(), listed["error"].as_str()), (Some("Model"), Some("no answer")));
+        assert_eq!(state.instruments, [listed]);
+        assert_eq!(crate::addresses::read(&file), [address]);
+        super::drop_address(&mut state, &file, "address-10-0-0-5-5025").expect("forgotten");
+        assert!(state.instruments.is_empty() && crate::addresses::read(&file).is_empty());
+        assert!(super::drop_address(&mut state, &file, "address-10-0-0-5-5025").is_err());
+        std::fs::remove_dir_all(folder).expect("removed");
+    }
+
+    #[test]
+    fn a_scan_does_not_overwrite_an_answer_given_while_it_ran() {
+        let (folder, file) = scratch_file("during");
+        let address: std::net::SocketAddrV4 = "10.0.0.5:5025".parse().unwrap();
+        let old = vec![(address, Err("no answer".to_owned()))];
+        let mut state = held(Vec::new(), true);
+        let listed = super::keep_address(&mut state, &file, address, Ok("Maker,Model,1,2".to_owned())).expect("kept");
+        super::end_scan(&mut state, Vec::new(), old.clone(), &[address]);
+        assert_eq!(state.instruments, [listed]);
+        assert!(!state.scanning && state.scanned);
+        // a scan that was not overtaken is heard
+        state.set_while_scanning.clear();
+        super::end_scan(&mut state, Vec::new(), old, &[address]);
+        assert_eq!((state.instruments[0]["error"].as_str(), state.instruments[0]["missed"].as_u64()), (Some("no answer"), Some(1)));
+        std::fs::remove_dir_all(folder).expect("removed");
     }
 
     /// A plain file standing in for an instrument file: the question is written over its start, and what follows is read

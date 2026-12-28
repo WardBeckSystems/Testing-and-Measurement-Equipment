@@ -10,6 +10,7 @@
 //! only from an allowed origin and by a loopback host name, changes nothing without its own request header (which a
 //! browser sends only after a preflight this program answers), and starts only the services of its own compose file and of the compose files of its repository.
 
+mod addresses;
 mod docker;
 mod driver;
 mod drivers;
@@ -142,6 +143,18 @@ fn answer(request: &mut Request) -> (u16, Value) {
                     Ok(()) => (202, json!({ "asked": "snapshot" })),
                     Err(error) => (400, json!({ "error": error })),
                 },
+                ["address"] => {
+                    let mut address = String::new();
+                    let read = std::io::Read::read_to_string(&mut std::io::Read::take(request.as_reader(), 256), &mut address);
+                    match read.map_err(|error| error.to_string()).and_then(|_| instruments::set_address(&address)) {
+                        Ok(listed) => (200, listed),
+                        Err(error) => (400, json!({ "error": error })),
+                    }
+                }
+                [identifier, "forget"] => match instruments::forget(identifier) {
+                    Ok(()) => (200, json!({ "asked": "forget" })),
+                    Err(error) => (400, json!({ "error": error })),
+                },
                 ["scan"] => {
                     instruments::scan();
                     (202, json!({ "asked": "scan" }))
@@ -204,6 +217,33 @@ mod tests {
         let mut answer = String::new();
         second.read_to_string(&mut answer).expect("answered while the first still waits");
         assert!(answer.starts_with("HTTP/1.1 404"), "{answer}");
+    }
+
+    /// The two requests for addresses set by hand: each needs the header, and reaches its function. Both are refused
+    /// before anything is written or asked.
+    #[test]
+    fn an_address_is_set_and_forgotten_only_with_the_header() {
+        use std::io::{Read, Write};
+        use std::net::TcpStream;
+        let server = Server::http(("127.0.0.1", 0)).expect("a free port");
+        let address = server.server_addr().to_ip().expect("an address");
+        std::thread::spawn(move || listen(&server));
+        let post = |path: &str, guard: &str, body: &str| {
+            let mut stream = TcpStream::connect(address).expect("connect");
+            let length = body.len();
+            write!(stream, "POST /api/lab/instruments/{path} HTTP/1.1\r\nHost: 127.0.0.1\r\n{guard}Content-Length: {length}\r\nConnection: close\r\n\r\n{body}").expect("send");
+            let mut answer = String::new();
+            stream.read_to_string(&mut answer).expect("answered");
+            answer
+        };
+        let guard = format!("{GUARD}: 1\r\n");
+        for path in ["address", "address-10-0-0-5-5025/forget"] {
+            assert!(post(path, "", "10.0.0.5").starts_with("HTTP/1.1 403"), "{path}");
+        }
+        let refused = post("address", &guard, "8.8.8.8");
+        assert!(refused.starts_with("HTTP/1.1 400") && refused.contains("local network"), "{refused}");
+        let unknown = post("none/forget", &guard, "");
+        assert!(unknown.starts_with("HTTP/1.1 400") && unknown.contains("set by hand"), "{unknown}");
     }
 
     #[test]
