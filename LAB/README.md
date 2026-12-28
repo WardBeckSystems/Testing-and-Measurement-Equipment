@@ -32,6 +32,11 @@ fail it gives up and says why in `stopped`.
 [APK.plugin.instruments.VISA](https://github.com/LikeDotAudio/APK.plugin.instruments.VISA), which `install.sh` fetches into
 `~/.config/test-equipment-host/visa`, each family at the commit [visa-commands.pinned](visa-commands.pinned) names. Self-test and calibration commands are never sent.
 
+USB instruments (USBTMC, USB Test and Measurement Class): `SCAN` asks each one `*IDN?` through its `/dev/usbtmcN` file,
+and its bucket takes the same queries. One that does not answer is listed with the reason in `error`. `install.sh` adds
+[a udev rule](70-test-equipment-usbtmc.rules) so you may open these files without root. An installation
+from before that rule needs `install.sh` run twice: the first run is still the old script, which only fetches the new one.
+
 Serial meters (34401A): `SCAN` sends `SYST:REM`, `*IDN?`, `SYST:LOC` to every USB serial port. Name a meter in its bucket
 (or `POST /api/lab/instruments/<id>/alias`, the name as the body). The name is kept in
 `~/.config/test-equipment-host/aliases.ini`, the format of APK.plugin.protocol.SERIAL_COM, where a port set otherwise than
