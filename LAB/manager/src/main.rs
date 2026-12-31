@@ -251,6 +251,30 @@ mod tests {
         assert!(unknown.starts_with("HTTP/1.1 400") && unknown.contains("set by hand"), "{unknown}");
     }
 
+    /// Both snapshots are asked for by their own address, with the header; neither reaches an instrument that is not listed.
+    #[test]
+    fn a_whole_and_a_steady_snapshot_have_their_own_addresses() {
+        use std::io::{Read, Write};
+        use std::net::TcpStream;
+        let server = Server::http(("127.0.0.1", 0)).expect("a free port");
+        let address = server.server_addr().to_ip().expect("an address");
+        std::thread::spawn(move || listen(&server));
+        let post = |path: &str, guard: &str| {
+            let mut stream = TcpStream::connect(address).expect("connect");
+            write!(stream, "POST /api/lab/instruments/{path} HTTP/1.1\r\nHost: 127.0.0.1\r\n{guard}Content-Length: 0\r\nConnection: close\r\n\r\n").expect("send");
+            let mut answer = String::new();
+            stream.read_to_string(&mut answer).expect("answered");
+            answer
+        };
+        let guard = format!("{GUARD}: 1\r\n");
+        for path in ["not-listed/snapshot", "not-listed/snapshot/steady"] {
+            assert!(post(path, "").starts_with("HTTP/1.1 403"), "{path}");
+            let answer = post(path, &guard);
+            assert!(answer.starts_with("HTTP/1.1 400") && answer.contains("no such instrument"), "{path}: {answer}");
+        }
+        assert!(post("not-listed/snapshot/other", &guard).starts_with("HTTP/1.1 404"));
+    }
+
     #[test]
     fn only_this_computer_and_the_console() {
         assert!(origin_allowed("https://xtm.wbsps.ca"));
