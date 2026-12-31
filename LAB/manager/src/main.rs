@@ -13,6 +13,8 @@
 mod addresses;
 mod docker;
 mod gpib;
+#[cfg(test)]
+mod gpib_route_tests;
 mod driver;
 mod drivers;
 mod transport;

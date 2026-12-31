@@ -4,7 +4,8 @@
 
 use std::ffi::{c_char, c_int, c_long, c_void, CStr};
 use std::fmt;
-use std::path::Path;
+#[cfg(not(test))]
+use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 
 /// The most boards linux-gpib numbers, and the highest primary address an instrument takes.
@@ -178,6 +179,15 @@ fn converse(bus: &impl Bus, address: Address, command: &str, milliseconds: u64) 
     answer.and_then(|answer| if answer.is_empty() { Err("no answer".to_owned()) } else { Ok(answer) })
 }
 
+#[cfg(test)]
+use crate::gpib_route_tests::devices;
+
+/// The folder of the boards' files.
+#[cfg(not(test))]
+fn devices() -> PathBuf {
+    PathBuf::from("/dev")
+}
+
 /// Asks `command` of the instrument at `address`, one question at a time on the computer's boards, each call given at
 /// least `milliseconds`.
 pub fn ask(address: Address, command: &str, milliseconds: u64) -> Result<String, String> {
@@ -193,9 +203,9 @@ pub fn ask(address: Address, command: &str, milliseconds: u64) -> Result<String,
         }
     };
     // the kernel makes all sixteen files when its GPIB module loads, so a file does not show that a board is set up
-    let board = format!("/dev/gpib{}", address.board);
-    if !Path::new(&board).exists() {
-        return Err(format!("{board} is not there: run install.sh if the GPIB kernel modules are not installed, set the board in /etc/gpib.conf, then sudo gpib_config"));
+    let board = devices().join(format!("gpib{}", address.board));
+    if !board.exists() {
+        return Err(format!("{} is not there: run install.sh if the GPIB kernel modules are not installed, set the board in /etc/gpib.conf, then sudo gpib_config", board.display()));
     }
     converse(library, address, command, milliseconds)
 }

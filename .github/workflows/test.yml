@@ -16,8 +16,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Check the installer and the udev rules
         run: |
-          bash -n install.sh LAB/fetch-commands.sh
+          bash -n install.sh LAB/fetch-commands.sh LAB/test-install.sh
           bash install.sh --dry-run --no-gpib
+          bash LAB/test-install.sh
           udevadm verify LAB/70-test-equipment-serial.rules LAB/70-test-equipment-usbtmc.rules
       - name: Fetch the pinned instrument command files
         run: |
@@ -27,5 +28,7 @@ jobs:
         env:
           TEST_EQUIPMENT_COMMANDS: ${{ runner.temp }}/visa
         run: cargo test --locked --manifest-path LAB/manager/Cargo.toml
+      - name: Check the licences and the advisories of the crates
+        run: python3 LAB/check-dependencies.py
       - name: The build leaves the clone clean
         run: git diff --exit-code

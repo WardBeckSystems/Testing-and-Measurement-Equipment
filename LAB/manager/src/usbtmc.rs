@@ -82,6 +82,14 @@ mod tests {
     }
 
     #[test]
+    fn a_long_answer_that_comes_in_one_read_is_taken_whole() {
+        // the driver drops what does not fit in the buffer of a read, so the buffer holds the longest answer
+        let long: &'static [u8] = Box::leak([vec![b'7'; 65_000], b"\n".to_vec()].concat().into_boxed_slice());
+        let mut instrument = StandIn { pieces: vec![long], ..StandIn::default() };
+        assert_eq!(super::converse(&mut instrument, "CURVE?").map(|answer| answer.len()), Ok(65_000));
+    }
+
+    #[test]
     fn a_silent_instrument_is_an_error_and_an_answer_with_no_line_end_is_kept() {
         assert_eq!(super::converse(&mut StandIn::default(), "*IDN?"), Err("no answer".to_owned()));
         assert_eq!(super::converse(&mut StandIn { pieces: vec![b"1"], ..StandIn::default() }, "*OPC?").as_deref(), Ok("1"));
