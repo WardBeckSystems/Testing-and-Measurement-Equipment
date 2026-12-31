@@ -21,6 +21,8 @@ const PORT_MAPPER: u16 = 111;
 const CORE_PROGRAM: u32 = 0x0607AF;
 /// The most an answer may be, in bytes.
 const LARGEST_ANSWER: usize = 65536;
+/// What is said in place of an answer that did not fit: a part of an answer must not pass for the whole of it.
+pub const TOO_LONG: &str = "the answer is longer than 65536 bytes, so it is not shown";
 /// The most scans that may miss an instrument before the list drops it.
 const MOST_MISSES: u64 = 2;
 /// What is wrong with a USB instrument that has no file to ask it through.
@@ -566,6 +568,9 @@ pub fn read_answer(line: &mut impl Read) -> Result<String, String> {
             Ok(count) => answer.extend_from_slice(&piece[..count]),
         }
     }
+    if answer.len() >= LARGEST_ANSWER && !answer.ends_with(b"\n") {
+        return Err(TOO_LONG.to_owned());
+    }
     let answer = String::from_utf8_lossy(&answer).trim().to_owned();
     if answer.is_empty() { Err("no answer".to_owned()) } else { Ok(answer) }
 }
@@ -614,7 +619,7 @@ fn call(stream: &mut TcpStream, program: u32, version: u32, procedure: u32, argu
         let marker = u32::from_be_bytes(marker);
         let length = (marker & 0x7FFF_FFFF) as usize;
         if reply.len() + length > LARGEST_ANSWER {
-            return Err("too long an answer".to_owned());
+            return Err(TOO_LONG.to_owned());
         }
         let start = reply.len();
         reply.resize(start + length, 0);
@@ -654,8 +659,11 @@ fn ask_bus(address: Ipv4Addr, device: &str, command: &str) -> Result<String, Str
         }
         let length = word(&read, 2)? as usize;
         answer.extend_from_slice(read.get(12..12 + length).ok_or("a short answer")?);
-        if word(&read, 1)? & 4 != 0 || length == 0 || answer.len() >= LARGEST_ANSWER {
+        if word(&read, 1)? & 4 != 0 || length == 0 {
             break Ok(String::from_utf8_lossy(&answer).trim().to_owned());
+        }
+        if answer.len() >= LARGEST_ANSWER {
+            break Err(TOO_LONG.to_owned());
         }
     };
     let _ = call(&mut core, CORE_PROGRAM, 1, 23, &words(&[link]));
@@ -685,6 +693,13 @@ mod tests {
         let _held = first.lock().unwrap();
         assert!(super::turn_of("192.0.2.1").try_lock().is_err());
         assert!(super::turn_of("/dev/usbtmc0").try_lock().is_ok());
+    }
+
+    #[test]
+    fn an_answer_that_does_not_fit_is_refused_and_a_whole_one_is_given() {
+        let endless = vec![b'1'; super::LARGEST_ANSWER + 1];
+        assert_eq!(super::read_answer(&mut endless.as_slice()), Err(super::TOO_LONG.to_owned()));
+        assert_eq!(super::read_answer(&mut b"12.5\n".as_slice()), Ok("12.5".to_owned()));
     }
 
     #[test]

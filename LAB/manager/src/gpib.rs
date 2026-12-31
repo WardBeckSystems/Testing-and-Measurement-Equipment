@@ -167,7 +167,8 @@ fn converse(bus: &impl Bus, address: Address, command: &str, milliseconds: u64) 
                 // some older instruments end with a line feed and no END line: the whole line has come
                 Err(_) if answer.ends_with(b"\n") => break,
                 Err(error) => return Err(error),
-                Ok(ended) if ended || count == 0 || answer.len() >= LARGEST_ANSWER => break,
+                Ok(ended) if ended || count == 0 => break,
+                Ok(_) if answer.len() >= LARGEST_ANSWER => return Err(crate::instruments::TOO_LONG.to_owned()),
                 Ok(_) => {}
             }
         }
