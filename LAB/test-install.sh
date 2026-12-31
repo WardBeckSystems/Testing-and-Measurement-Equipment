@@ -19,7 +19,7 @@ cp -r "$repository/install.sh" "$folder/"
 mkdir "$folder/LAB"
 cp "$repository"/LAB/*.rules "$repository/LAB/fetch-commands.sh" "$repository/LAB/visa-commands.pinned" "$folder/LAB/"
 
-for tool in bash cat chmod cp dirname grep gzip mkdir mktemp nproc rm tar uname; do ln -s "$(command -v "$tool")" "$tools/$tool"; done
+for tool in bash cat chmod cp dirname grep gzip mkdir mktemp nproc rm tar; do ln -s "$(command -v "$tool")" "$tools/$tool"; done
 real_compare="$(command -v cmp)" real_install="$(command -v install)" real_checksum="$(command -v sha256sum)"
 
 # stand_in <name> <body>: a program that writes down its call, then does <body>
@@ -29,6 +29,8 @@ stand_in() {
 }
 for name in apt-get docker udevadm systemctl make ldconfig depmod groupadd usermod; do stand_in "$name" 'exit 0'; done
 stand_in dpkg 'exit 0'
+# a kernel release that no computer has: this computer's own /lib/modules/<release>/gpib folder must not decide the test
+stand_in uname 'echo 0.0.0-test-install'
 stand_in modinfo 'exit 1'
 stand_in getent 'exit 2'
 stand_in cargo 'while [ $# -gt 0 ]; do [ "$1" = --manifest-path ] && manifest="$2"; shift; done
