@@ -1,0 +1,30 @@
+{
+ "bucket": "load",
+ "issue": 10,
+ "model": "Rigol DL3021",
+ "identity": "RIGOL TECHNOLOGIES,DL3021,SIMULATED0010,00.01.05.00.01",
+ "note": "Written by hand from the maker's manual: the identity in the form the manual gives, with a serial number that says it is simulated, and an answer for each question the face shows. Not a recording of an instrument.",
+ "groups_at_least": 4,
+ "otherwise": "0",
+ "answers": {
+  "INP:STAT?": "1",
+  "FUNC?": "CURR",
+  "CURR:LEV:IMM?": "1.500000",
+  "VOLT:LEV:IMM?": "12.000000",
+  "RES:LEV:IMM?": "10.000000",
+  "POW:LEV:IMM?": "20.000000",
+  "MEAS:VOLT:DC?": "12.003000",
+  "MEAS:CURR:DC?": "1.499800",
+  "MEAS:POW:DC?": "18.002000",
+  "MEAS:RES:DC?": "8.003000",
+  "TRAN:STAT?": "0",
+  "CURR:TRAN:MODE?": "CONT"
+ },
+ "shows": {
+  "INP:STAT?": "1",
+  "FUNC?": "CURR",
+  "MEAS:VOLT:DC?": "12.003000",
+  "MEAS:CURR:DC?": "1.499800",
+  "MEAS:POW:DC?": "18.002000"
+ }
+}

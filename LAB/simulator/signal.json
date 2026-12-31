@@ -1,0 +1,31 @@
+{
+ "bucket": "signal",
+ "issue": 8,
+ "model": "Keysight N5171B EXG (option 503)",
+ "identity": "Agilent Technologies, N5171B, SIMULATED0008, B.01.86",
+ "note": "Written by hand from the maker's manual: the identity in the form the manual gives, with a serial number that says it is simulated, and an answer for each question the face shows. Not a recording of an instrument.",
+ "groups_at_least": 5,
+ "otherwise": "0",
+ "answers": {
+  "FREQ:CW?": "+1.0000000000000E+09",
+  "FREQ:MODE?": "CW",
+  "POW:LEV:IMM:AMPL?": "-1.00000000E+001",
+  "UNIT:POW?": "DBM",
+  "OUTP:STAT?": "1",
+  "OUTP:MOD:STAT?": "1",
+  "AM:STAT?": "1",
+  "AM:DEPT:LIN?": "+3.00000000E+001",
+  "FM:STAT?": "0",
+  "FM:DEV?": "+1.00000000E+003",
+  "PM:STAT?": "0",
+  "PM:DEV?": "+0.00000000E+000",
+  "PULM:STAT?": "0",
+  "LFO:FUNC1:FREQ?": "+4.00000000E+002"
+ },
+ "shows": {
+  "FREQ:CW?": "+1.0000000000000E+09",
+  "POW:LEV:IMM:AMPL?": "-1.00000000E+001",
+  "OUTP:STAT?": "1",
+  "AM:STAT?": "1"
+ }
+}

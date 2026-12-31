@@ -20,6 +20,8 @@ mod groups;
 mod hardware;
 mod puck;
 mod serial;
+#[cfg(test)]
+mod simulated_bench;
 mod snapshot;
 mod instruments;
 mod own_tables;

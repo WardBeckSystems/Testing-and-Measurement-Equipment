@@ -28,6 +28,24 @@ A snapshot (`GET` and `POST /api/lab/instruments/<id>/snapshot`) only reads: it 
 they report (`*ESR?`, the error queue, the event registers) and those that trigger a measurement. When 15 groups in a row
 fail it gives up and says why in `stopped`.
 
+A snapshot is whole or steady. The whole one (`POST .../snapshot`) asks every group, and marks with `"changes": true`
+each value whose asking changes what the instrument does: a group that sets something before it asks (which waveform,
+which measurement source), `READ?`, and `MEASure` on an oscilloscope or an analyzer. The steady one (`POST
+.../snapshot/steady`) asks only the other groups; the marked values stay from the last whole snapshot, each with
+`"held": true`. A face asks the steady one by itself and the whole one only when a person presses.
+
+A model is found as its maker writes it: `DSO-X 2002A` has the command file of the folder `DSOX2002A`, and `DSA815` that
+of `DSA815-TG`. For the models with no command file in those repositories, [commands](commands) holds query tables of
+this repository, built into the program: the Keysight InfiniiVision 3000 X-Series (and the digital channels of its MSO
+models), the Rigol DL3000 loads, the Keysight E4980A, the Keysight EXG and MXG X-Series signal generators and the Rohde &
+Schwarz UPV. They were written from the manuals and were not tried on an instrument. The 33521A and 33522A take the
+command file of the 33521B and 33522B.
+
+[simulator](simulator) holds one pretended instrument for each bucket of the bench (identity and answers, by hand from
+the manuals). `cargo test` runs each through the host: identity, a whole snapshot, a steady snapshot, and that the
+steady one sends no command and starts no measurement. With `LAB_RECORD_SNAPSHOTS=<folder>` it writes each snapshot as
+a file, which the console's screen check reads (`Lab-Bench/fixtures` of the XTM (Ward-Beck XTM console)).
+
 `NAB` groups (queries chained in one message, `GRAB` the biggest) come from the public repositories
 [APK.plugin.instruments.VISA](https://github.com/LikeDotAudio/APK.plugin.instruments.VISA), which `install.sh` fetches into
 `~/.config/test-equipment-host/visa`, each family at the commit [visa-commands.pinned](visa-commands.pinned) names. Self-test and calibration commands are never sent.

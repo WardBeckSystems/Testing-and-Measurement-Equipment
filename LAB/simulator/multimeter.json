@@ -1,0 +1,24 @@
+{
+ "bucket": "multimeter",
+ "issue": 6,
+ "model": "Keysight 34461A",
+ "identity": "Keysight Technologies,34461A,SIMULATED0006,A.02.14-02.40-02.14-00.49-02-01",
+ "note": "Written by hand from the maker's manual: the identity in the form the manual gives, with a serial number that says it is simulated, and an answer for each question the face shows. Not a recording of an instrument.",
+ "groups_at_least": 30,
+ "otherwise": "0",
+ "answers": {
+  "FUNC?": "\"VOLT\"",
+  "READ?": "+4.99871200E+00",
+  "FETC?": "+4.99870900E+00",
+  "ROUT:TERM?": "FRON",
+  "VOLT:RANG?": "+1.00000000E+01",
+  "TRIG:SOUR?": "IMM",
+  "SAMP:COUN?": "+1",
+  "TRIG:COUN?": "+1"
+ },
+ "shows": {
+  "FUNC?": "\"VOLT\"",
+  "READ?": "+4.99871200E+00",
+  "FETC?": "+4.99870900E+00"
+ }
+}

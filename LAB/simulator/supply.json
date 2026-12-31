@@ -1,0 +1,27 @@
+{
+ "bucket": "supply",
+ "issue": 9,
+ "model": "Rigol DP832",
+ "identity": "RIGOL TECHNOLOGIES,DP832,SIMULATED0009,00.01.14",
+ "note": "Written by hand from the maker's manual: the identity in the form the manual gives, with a serial number that says it is simulated, and an answer for each question the face shows. Not a recording of an instrument.",
+ "groups_at_least": 30,
+ "otherwise": "0",
+ "answers": {
+  "VOLT?": "5.000",
+  "CURR?": "1.000",
+  "OUTP?": "ON",
+  "OUTP:STAT?": "ON",
+  "MEAS:VOLT?": "4.9990",
+  "MEAS:CURR?": "0.2503",
+  "VOLT:PROT?": "33.000",
+  "VOLT:PROT:LEV?": "33.000",
+  "CURR:LEV:IMM:AMPL?": "1.000"
+ },
+ "shows": {
+  "VOLT?": "5.000",
+  "CURR?": "1.000",
+  "OUTP?": "ON",
+  "MEAS:VOLT?": "4.9990",
+  "MEAS:CURR?": "0.2503"
+ }
+}

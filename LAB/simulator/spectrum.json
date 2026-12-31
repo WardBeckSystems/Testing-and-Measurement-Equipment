@@ -1,0 +1,38 @@
+{
+ "bucket": "spectrum",
+ "issue": 5,
+ "model": "Rigol DSA815-TG",
+ "identity": "Rigol Technologies,DSA815,SIMULATED0005,00.01.19.00.02",
+ "note": "Written by hand from the maker's manual: the identity in the form the manual gives, with a serial number that says it is simulated, and an answer for each question the face shows. Not a recording of an instrument.",
+ "groups_at_least": 50,
+ "otherwise": "0",
+ "answers": {
+  "FREQ:CENT?": "1.000000000E+08",
+  "FREQ:SPAN?": "2.000000000E+07",
+  "FREQ:STAR?": "9.000000000E+07",
+  "FREQ:STOP?": "1.100000000E+08",
+  "BWID:RES?": "100000",
+  "BAND:RES?": "100000",
+  "BWID:VID?": "100000",
+  "BAND:VID?": "100000",
+  "BAND:VID:AUTO?": "1",
+  "DISP:WIND:TRAC:Y:RLEV?": "-1.000000e+01",
+  "DISP:WIND:TRAC:Y:SCAL:PDIV?": "1.000000e+01",
+  "POW:ATT?": "10",
+  "POW:RF:ATT?": "10",
+  "POW:GAIN?": "0",
+  "CALC:MARK1:STAT?": "1",
+  "CALC:MARK1:X?": "1.000000000E+08",
+  "CALC:MARK1:Y?": "-2.010000e+01",
+  "TRAC1:DATA?": "peak:points=601,floor=-85,top=-20,at=0.5",
+  "TRAC1:MODE?": "WRIT",
+  "INIT:CONT?": "1",
+  "UNIT:POW?": "DBM"
+ },
+ "shows": {
+  "FREQ:CENT?": "1.000000000E+08",
+  "FREQ:SPAN?": "2.000000000E+07",
+  "DISP:WIND:TRAC:Y:RLEV?": "-1.000000e+01",
+  "CALC:MARK1:Y?": "-2.010000e+01"
+ }
+}

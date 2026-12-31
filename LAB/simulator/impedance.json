@@ -1,0 +1,25 @@
+{
+ "bucket": "impedance",
+ "issue": 11,
+ "model": "Keysight E4980A",
+ "identity": "Agilent Technologies,E4980A,SIMULATED0011,A.06.15",
+ "note": "Written by hand from the maker's manual: the identity in the form the manual gives, with a serial number that says it is simulated, and an answer for each question the face shows. Not a recording of an instrument.",
+ "groups_at_least": 4,
+ "otherwise": "0",
+ "answers": {
+  "FUNC:IMP:TYPE?": "CPD",
+  "FREQ:CW?": "+1.00000E+03",
+  "VOLT:LEV?": "+1.00000E+00",
+  "BIAS:STAT?": "0",
+  "BIAS:VOLT:LEV?": "+0.00000E+00",
+  "CORR:OPEN:STAT?": "1",
+  "CORR:SHOR:STAT?": "1",
+  "CORR:LOAD:STAT?": "0",
+  "FETC:IMP:FORM?": "+1.00250E-07,+1.20000E-03,+0"
+ },
+ "shows": {
+  "FUNC:IMP:TYPE?": "CPD",
+  "FREQ:CW?": "+1.00000E+03",
+  "FETC:IMP:FORM?": "+1.00250E-07,+1.20000E-03,+0"
+ }
+}

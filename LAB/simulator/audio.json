@@ -1,0 +1,32 @@
+{
+ "bucket": "audio",
+ "issue": 14,
+ "model": "Rohde & Schwarz UPV",
+ "identity": "Rohde&Schwarz,UPV,1146.2003k02/SIMULATED0014,4.0.4.123",
+ "note": "Written by hand from the maker's manual: the identity in the form the manual gives, with a serial number that says it is simulated, and an answer for each question the face shows. Not a recording of an instrument.",
+ "groups_at_least": 3,
+ "otherwise": "0",
+ "answers": {
+  "FUNC?": "SIN",
+  "FREQ?": "1000",
+  "VOLT?": "1",
+  "OUTP?": "ON",
+  "SENS1:FUNC?": "'THDN'",
+  "SENS1:FUNC:MMOD?": "THDN",
+  "SENS1:FILT1?": "AWE",
+  "SENS1:FUNC:FFT:STAT?": "ON",
+  "SENS7:FUNC?": "OFF",
+  "INIT:CONT?": "ON",
+  "SENS1:DATA1?": "-8.5123E+01",
+  "SENS1:DATA2?": "-8.4790E+01",
+  "SENS2:DATA1?": "9.9870E-01",
+  "SENS3:DATA1?": "1.0000E+03"
+ },
+ "shows": {
+  "SENS1:FUNC?": "'THDN'",
+  "SENS1:DATA1?": "-8.5123E+01",
+  "SENS2:DATA1?": "9.9870E-01",
+  "FREQ?": "1000",
+  "SENS1:FILT1?": "AWE"
+ }
+}

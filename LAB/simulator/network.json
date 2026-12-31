@@ -1,0 +1,21 @@
+{
+ "bucket": "network",
+ "issue": 15,
+ "model": "Keysight E5071C",
+ "identity": "Agilent Technologies,E5071C,SIMULATED0015,A.11.31",
+ "note": "Written by hand from the maker's manual: the identity in the form the manual gives, with a serial number that says it is simulated, and an answer for each question the face shows. Not a recording of an instrument.",
+ "groups_at_least": 4,
+ "otherwise": "0",
+ "answers": {
+  "CALC:DATA?": "slope:points=201,from=-0.5,to=-45",
+  "CALC:PAR:SEL?": "\"CH1_S21_1\"",
+  "FREQ:STAR?": "+3.00000000000E+05",
+  "FREQ:STOP?": "+8.50000000000E+09",
+  "SWE:TIME?": "+1.2E-01"
+ },
+ "shows": {
+  "CALC:PAR:SEL?": "\"CH1_S21_1\"",
+  "FREQ:STAR?": "+3.00000000000E+05",
+  "FREQ:STOP?": "+8.50000000000E+09"
+ }
+}

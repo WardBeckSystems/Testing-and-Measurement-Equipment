@@ -131,7 +131,7 @@ fn address_identifier(address: Address) -> String {
 
 /// One instrument set by hand, from what it said to `*IDN?`. It stays in the list when it gives no answer: `error` says
 /// why, `missed` counts as for a scanned one, and the identity it gave before is kept.
-fn address_entry(address: Address, identity: Result<String, String>, earlier: Option<&Value>) -> Value {
+pub(crate) fn address_entry(address: Address, identity: Result<String, String>, earlier: Option<&Value>) -> Value {
     let said = identity.as_deref().unwrap_or_default();
     let mut listed = match address {
         Address::Network(address) => entry(said, *address.ip(), "scpi", address.port(), "", "LAN"),
@@ -157,7 +157,7 @@ fn address_entry(address: Address, identity: Result<String, String>, earlier: Op
 }
 
 /// Asks the instrument at `address` who it is, in its turn.
-fn identify(address: Address) -> Result<String, String> {
+pub(crate) fn identify(address: Address) -> Result<String, String> {
     let address = match address {
         // gpib.rs keeps the turns of the bus
         Address::Gpib(place) => return crate::gpib::ask(place, "*IDN?", patience("*IDN?")),
@@ -302,6 +302,14 @@ pub fn query(identifier: &str, command: &str) -> Result<String, String> {
         return Err("queries only: one command that has a ? and no ;".to_owned());
     }
     send(identifier, command)
+}
+
+/// Puts `instrument` in the list, in place of one of the same identifier: for the tests that pretend an instrument.
+#[cfg(test)]
+pub(crate) fn list_for_test(instrument: Value) {
+    let mut state = shared().lock().expect("the instrument list");
+    state.instruments.retain(|held| held["id"] != instrument["id"]);
+    state.instruments.push(instrument);
 }
 
 fn listed(identifier: &str) -> Result<Value, String> {

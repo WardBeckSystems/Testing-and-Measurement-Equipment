@@ -1,0 +1,37 @@
+{
+ "bucket": "function",
+ "issue": 7,
+ "model": "Keysight (Agilent) 33522A (it takes the command file of the 33522B)",
+ "identity": "Agilent Technologies,33522A,SIMULATED0007,2.03-1.19-2.00-52-00",
+ "note": "Written by hand from the maker's manual: the identity in the form the manual gives, with a serial number that says it is simulated, and an answer for each question the face shows. Not a recording of an instrument.",
+ "groups_at_least": 50,
+ "otherwise": "0",
+ "answers": {
+  "FUNC?": "SIN",
+  "FREQ?": "+1.0000000000000E+03",
+  "VOLT?": "+1.0000000000000E+00",
+  "VOLT:OFFS?": "+0.0000000000000E+00",
+  "OUTP?": "1",
+  "OUTP:LOAD?": "+5.0000000000000E+01",
+  "AM:STAT?": "0",
+  "FM:STAT?": "0",
+  "PM:STAT?": "0",
+  "FSK:STAT?": "0",
+  "PWM:STAT?": "0",
+  "SWE:STAT?": "0",
+  "BURS:STAT?": "0",
+  "TRIG:SOUR?": "IMM",
+  "FUNC:SQU:DCYC?": "+5.0000000000000E+01",
+  "FUNC:PULS:DCYC?": "+1.0000000000000E+01",
+  "FUNC:RAMP:SYMM?": "+1.0000000000000E+02",
+  "VOLT:UNIT?": "VPP",
+  "UNIT:ANGL?": "DEG",
+  "OUTP:POL?": "NORM"
+ },
+ "shows": {
+  "FUNC?": "SIN",
+  "FREQ?": "+1.0000000000000E+03",
+  "VOLT?": "+1.0000000000000E+00",
+  "OUTP?": "1"
+ }
+}
