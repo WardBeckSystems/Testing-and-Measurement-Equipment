@@ -181,7 +181,7 @@ fn earlier_at(instruments: &[Value], address: Address) -> Option<&Value> {
 }
 
 /// Each address set by hand, asked side by side. One that has become this computer's own since it was set is not asked.
-fn on_addresses(addresses: Vec<Address>) -> Vec<(Address, Result<String, String>)> {
+pub(crate) fn on_addresses(addresses: Vec<Address>) -> Vec<(Address, Result<String, String>)> {
     let workers: Vec<_> = addresses.into_iter().map(|address| (address, thread::spawn(move || if is_own(address) { Err(OWN_ADDRESS.to_owned()) } else { identify(address) }))).collect();
     workers.into_iter().map(|(address, worker)| (address, worker.join().unwrap_or_else(|_| Err("not asked".to_owned())))).collect()
 }
@@ -897,6 +897,25 @@ mod tests {
         let unplugged = serde_json::json!({ "id": "usb-1-2-4", "link": "usb", "host": "", "device": file.to_string_lossy() });
         assert_eq!(super::send_to(&unplugged, "*OPC?", |_| None), Err(super::NO_USB_FILE.to_owned()));
         std::fs::remove_file(file).expect("removed");
+    }
+
+    #[test]
+    fn two_questions_to_one_usb_port_take_turns() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let (asking, most) = (AtomicUsize::new(0), AtomicUsize::new(0));
+        // the file is looked up inside the turn; it is not there, so no device is opened
+        let node = |_: &str| {
+            most.fetch_max(asking.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            asking.fetch_sub(1, Ordering::SeqCst);
+            None
+        };
+        std::thread::scope(|scope| {
+            for _ in 0..4 {
+                scope.spawn(|| assert_eq!(super::ask_usb("9-9", "*OPC?", node), Err(super::NO_USB_FILE.to_owned())));
+            }
+        });
+        assert_eq!(most.load(Ordering::SeqCst), 1);
     }
 
     #[test]

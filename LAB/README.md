@@ -87,3 +87,14 @@ flow_control = NONE
 A section is titled with the adapter's serial number as above, or `[port:byid:<name in /dev/serial/by-id>]`. Comments go
 on their own lines. `install.sh` adds [a udev rule](70-test-equipment-serial.rules) so ModemManager leaves these adapters
 alone.
+
+## Checks
+
+None of them needs an instrument, a board or root:
+
+- `cargo test --locked --manifest-path LAB/manager/Cargo.toml`: the host. The GPIB requests go to a stand-in for the
+  linux-gpib library (`manager/stand-in/gpib.c`), which the test compiles with `cc`.
+- `bash LAB/test-install.sh`: `install.sh` into a scratch root, with stand-ins for `sudo`, `udevadm`, `systemctl` and the
+  downloads.
+- `python3 LAB/check-dependencies.py`: the licence of each crate, and the advisories the public OSV (Open Source
+  Vulnerabilities) database has for its version.
