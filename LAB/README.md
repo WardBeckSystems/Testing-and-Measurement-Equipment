@@ -56,6 +56,10 @@ local network addresses only, not this computer's own; a kept one that later bec
 `POST /api/lab/instruments/<id>/forget`. The addresses are kept in `~/.config/test-equipment-host/addresses`. Both
 requests carry the header `X-Lab-Manager: 1`.
 
+The limits of an address set by hand: a written IPv4 (Internet Protocol version 4) address of a private or link-local
+network, never a host name; any port from 1 to 65535; at most 32 addresses. So a page that may use the API can have
+the host ask `*IDN?` and one-line queries at any address and port of your local networks, and nowhere else.
+
 An instrument on a GPIB (General Purpose Interface Bus) board of this computer is set the same way, with
 `gpib:<board>:<primary address>` as the body (`gpib:0:22`); a scan does not search the board's bus. `install.sh` installs
 the linux-gpib library; the board is set in `/etc/gpib.conf`. Without the library, or without the board's `/dev/gpibN`
@@ -66,6 +70,15 @@ USB instruments (USBTMC, USB Test and Measurement Class): `SCAN` asks each one `
 and its bucket takes the same queries. One that does not answer is listed with the reason in `error`. `install.sh` adds
 [a udev rule](70-test-equipment-usbtmc.rules) so you may open these files without root. An installation
 from before that rule needs `install.sh` run twice: the first run is still the old script, which only fetches the new one.
+
+What that rule gives: the person at the computer, and the group `plugdev`, may open a USB instrument's file. A program
+of theirs that opens the file itself can send it any command; the queries-only guard is the host's, for what comes
+through the API.
+
+An answer of a USB instrument ends at its line end, or where the Linux driver says the instrument ended its message, so
+an answer with no line end (a block of data) is not waited on for the driver's five seconds. A question goes only to the
+device the scan listed at that USB port (maker, product and serial number as the bus gives them): after one instrument is
+changed for another at the same port, the entry's query says to scan again.
 
 Serial meters (34401A): `SCAN` sends `SYST:REM`, `*IDN?`, `SYST:LOC` to every USB serial port. Name a meter in its bucket
 (or `POST /api/lab/instruments/<id>/alias`, the name as the body). The name is kept in
