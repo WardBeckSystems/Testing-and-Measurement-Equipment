@@ -22,6 +22,7 @@ mod puck;
 mod serial;
 mod snapshot;
 mod instruments;
+mod own_tables;
 mod stacks;
 mod usbtmc;
 
@@ -140,8 +141,9 @@ fn answer(request: &mut Request) -> (u16, Value) {
                 return (403, json!({ "error": "the request header is missing" }));
             }
             match rest {
-                [identifier, "snapshot"] => match instruments::model(identifier).and_then(|model| snapshot::take(identifier, model)) {
-                    Ok(()) => (202, json!({ "asked": "snapshot" })),
+                // the whole one is a person's press; the steady one is what a face may ask by itself
+                [identifier, "snapshot", rest @ ..] if rest.is_empty() || rest == ["steady"] => match instruments::model(identifier).and_then(|model| snapshot::take(identifier, model, rest.is_empty())) {
+                    Ok(()) => (202, json!({ "asked": if rest.is_empty() { "snapshot" } else { "steady snapshot" } })),
                     Err(error) => (400, json!({ "error": error })),
                 },
                 ["address"] => {

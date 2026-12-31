@@ -1,0 +1,76 @@
+{
+ "family": "Audio",
+ "manufacturer": "Rohde & Schwarz",
+ "models": [
+  "UPV",
+  "UPV66"
+ ],
+ "notes": "The Rohde & Schwarz UPV audio analyzer, after the R&S UPV user manual 1146.2084.32, version 14, chapter Remote Control - Command Description. SENSe<n>:DATA<m>? answers the last result of a measurement function and starts none. Queries only. Written from the manual; not tried on an instrument.",
+ "endpoints": {
+  "nab": {
+   "audio_generator": {
+    "scpi": "SOURce:FUNCtion?;:SOURce:FREQuency?;:SOURce:VOLTage?;:OUTPut?",
+    "returns": {
+     "fields": [
+      {
+       "name": "signal"
+      },
+      {
+       "name": "frequency"
+      },
+      {
+       "name": "level"
+      },
+      {
+       "name": "output"
+      }
+     ]
+    }
+   },
+   "audio_analyzer": {
+    "scpi": "SENSe1:FUNCtion?;:SENSe1:FUNCtion:MMODe?;:SENSe1:FILTer1?;:SENSe1:FUNCtion:FFT:STATe?;:SENSe7:FUNCtion?;:INITiate:CONTinuous?",
+    "returns": {
+     "fields": [
+      {
+       "name": "function"
+      },
+      {
+       "name": "distortion_kind"
+      },
+      {
+       "name": "weighting"
+      },
+      {
+       "name": "spectrum"
+      },
+      {
+       "name": "waveform"
+      },
+      {
+       "name": "continuous"
+      }
+     ]
+    }
+   },
+   "audio_results": {
+    "scpi": "SENSe1:DATA1?;:SENSe1:DATA2?;:SENSe2:DATA1?;:SENSe3:DATA1?",
+    "returns": {
+     "fields": [
+      {
+       "name": "result_1"
+      },
+      {
+       "name": "result_2"
+      },
+      {
+       "name": "input_1"
+      },
+      {
+       "name": "frequency_1"
+      }
+     ]
+    }
+   }
+  }
+ }
+}

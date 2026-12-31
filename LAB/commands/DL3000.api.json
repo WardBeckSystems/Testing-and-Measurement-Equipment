@@ -1,0 +1,79 @@
+{
+ "family": "Load",
+ "manufacturer": "Rigol",
+ "models": [
+  "DL3021",
+  "DL3021A",
+  "DL3031",
+  "DL3031A"
+ ],
+ "notes": "The Rigol DL3000 series electronic loads, after the DL3000 Programming Guide. Queries only. Written from the manual; not tried on an instrument.",
+ "endpoints": {
+  "nab": {
+   "load_settings": {
+    "scpi": ":SOURce:INPut:STATe?;:SOURce:FUNCtion?",
+    "returns": {
+     "fields": [
+      {
+       "name": "input"
+      },
+      {
+       "name": "mode"
+      }
+     ]
+    }
+   },
+   "load_levels": {
+    "scpi": ":SOURce:CURRent:LEVel:IMMediate?;:SOURce:VOLTage:LEVel:IMMediate?;:SOURce:RESistance:LEVel:IMMediate?;:SOURce:POWer:LEVel:IMMediate?",
+    "returns": {
+     "fields": [
+      {
+       "name": "current"
+      },
+      {
+       "name": "voltage"
+      },
+      {
+       "name": "resistance"
+      },
+      {
+       "name": "power"
+      }
+     ]
+    }
+   },
+   "load_readings": {
+    "scpi": ":MEASure:VOLTage:DC?;:MEASure:CURRent:DC?;:MEASure:POWer:DC?;:MEASure:RESistance:DC?",
+    "returns": {
+     "fields": [
+      {
+       "name": "volts"
+      },
+      {
+       "name": "amperes"
+      },
+      {
+       "name": "watts"
+      },
+      {
+       "name": "ohms"
+      }
+     ]
+    }
+   },
+   "transient_settings": {
+    "scpi": ":SOURce:TRANsient:STATe?;:SOURce:CURRent:TRANsient:MODE?",
+    "returns": {
+     "fields": [
+      {
+       "name": "state"
+      },
+      {
+       "name": "mode"
+      }
+     ]
+    }
+   }
+  }
+ }
+}

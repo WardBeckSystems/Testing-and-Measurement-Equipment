@@ -1,0 +1,71 @@
+{
+ "family": "Oscilloscope",
+ "manufacturer": "Keysight",
+ "models": [
+  "MSOX3012A",
+  "MSOX3012T",
+  "MSOX3014A",
+  "MSOX3014T",
+  "MSOX3024A",
+  "MSOX3024T",
+  "MSOX3032A",
+  "MSOX3032T",
+  "MSOX3034A",
+  "MSOX3034T",
+  "MSOX3052A",
+  "MSOX3052T",
+  "MSOX3054A",
+  "MSOX3054T",
+  "MSOX3102A",
+  "MSOX3102T",
+  "MSOX3104A",
+  "MSOX3104T"
+ ],
+ "notes": "The 16 digital channels of the Keysight InfiniiVision MSO-X 3000 X-Series, after the 3000 X-Series Programmer's Guide, version 02.66. :ACTivity? answers the edges seen and the levels now, one bit for each of D0 to D15; the captured traces of the digital channels are sent as bytes, which this host does not read. Queries only. Written from the manual; not tried on an instrument.",
+ "endpoints": {
+  "nab": {
+   "pod_settings": {
+    "scpi": ":POD1:DISPlay?;:POD1:THReshold?;:POD2:DISPlay?;:POD2:THReshold?",
+    "returns": {
+     "fields": [
+      {
+       "name": "pod_1_state"
+      },
+      {
+       "name": "pod_1_threshold"
+      },
+      {
+       "name": "pod_2_state"
+      },
+      {
+       "name": "pod_2_threshold"
+      }
+     ]
+    }
+   },
+   "digital_activity": {
+    "scpi": ":ACTivity?",
+    "returns": {
+     "fields": [
+      {
+       "name": "edges_and_levels"
+      }
+     ]
+    }
+   },
+   "serial_bus_settings": {
+    "scpi": ":SBUS1:DISPlay?;:SBUS1:MODE?",
+    "returns": {
+     "fields": [
+      {
+       "name": "state"
+      },
+      {
+       "name": "mode"
+      }
+     ]
+    }
+   }
+  }
+ }
+}

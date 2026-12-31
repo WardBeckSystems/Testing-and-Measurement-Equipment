@@ -1,0 +1,108 @@
+{
+ "family": "Signal",
+ "manufacturer": "Keysight",
+ "models": [
+  "N5171B",
+  "N5172B",
+  "N5173B",
+  "N5181B",
+  "N5182B",
+  "N5183B"
+ ],
+ "notes": "The Keysight EXG and MXG X-Series signal generators, after their SCPI Command Reference (N5180-90057). The modulation questions need option UNT, the pulse question a pulse option; a generator with no such option answers an error and no value. Queries only. Written from the manual; not tried on an instrument.",
+ "endpoints": {
+  "nab": {
+   "carrier_settings": {
+    "scpi": ":FREQuency:CW?;:FREQuency:MODE?;:POWer:LEVel:IMMediate:AMPLitude?;:UNIT:POWer?",
+    "returns": {
+     "fields": [
+      {
+       "name": "frequency"
+      },
+      {
+       "name": "frequency_mode"
+      },
+      {
+       "name": "level"
+      },
+      {
+       "name": "level_unit"
+      }
+     ]
+    }
+   },
+   "output_settings": {
+    "scpi": ":OUTPut:STATe?;:OUTPut:MODulation:STATe?",
+    "returns": {
+     "fields": [
+      {
+       "name": "output"
+      },
+      {
+       "name": "modulation"
+      }
+     ]
+    }
+   },
+   "amplitude_modulation": {
+    "scpi": ":AM:STATe?;:AM:DEPTh:LINear?",
+    "returns": {
+     "fields": [
+      {
+       "name": "state"
+      },
+      {
+       "name": "depth"
+      }
+     ]
+    }
+   },
+   "frequency_modulation": {
+    "scpi": ":FM:STATe?;:FM:DEViation?",
+    "returns": {
+     "fields": [
+      {
+       "name": "state"
+      },
+      {
+       "name": "deviation"
+      }
+     ]
+    }
+   },
+   "phase_modulation": {
+    "scpi": ":PM:STATe?;:PM:DEViation?",
+    "returns": {
+     "fields": [
+      {
+       "name": "state"
+      },
+      {
+       "name": "deviation"
+      }
+     ]
+    }
+   },
+   "pulse_modulation": {
+    "scpi": ":PULM:STATe?",
+    "returns": {
+     "fields": [
+      {
+       "name": "state"
+      }
+     ]
+    }
+   },
+   "modulation_rate": {
+    "scpi": ":LFOutput:FUNCtion1:FREQuency?",
+    "returns": {
+     "fields": [
+      {
+       "name": "rate"
+      }
+     ]
+    }
+   }
+  }
+ }
+}

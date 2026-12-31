@@ -1,0 +1,343 @@
+{
+ "family": "Oscilloscope",
+ "manufacturer": "Keysight",
+ "models": [
+  "DSOX3012A",
+  "DSOX3012T",
+  "DSOX3014A",
+  "DSOX3014T",
+  "DSOX3024A",
+  "DSOX3024T",
+  "DSOX3032A",
+  "DSOX3032T",
+  "DSOX3034A",
+  "DSOX3034T",
+  "DSOX3052A",
+  "DSOX3052T",
+  "DSOX3054A",
+  "DSOX3054T",
+  "DSOX3102A",
+  "DSOX3102T",
+  "DSOX3104A",
+  "DSOX3104T",
+  "MSOX3012A",
+  "MSOX3012T",
+  "MSOX3014A",
+  "MSOX3014T",
+  "MSOX3024A",
+  "MSOX3024T",
+  "MSOX3032A",
+  "MSOX3032T",
+  "MSOX3034A",
+  "MSOX3034T",
+  "MSOX3052A",
+  "MSOX3052T",
+  "MSOX3054A",
+  "MSOX3054T",
+  "MSOX3102A",
+  "MSOX3102T",
+  "MSOX3104A",
+  "MSOX3104T"
+ ],
+ "notes": "The analog channels of the Keysight InfiniiVision 3000 X-Series oscilloscopes, after the 3000 X-Series Programmer's Guide, version 02.66. The waveform groups set the waveform source, format and count of points before they ask; the measurement groups make their channel the measurement source. Queries only. Written from the manual; not tried on an instrument.",
+ "endpoints": {
+  "nab": {
+   "channel_settings_1": {
+    "scpi": ":CHANnel1:DISPlay?;:CHANnel1:SCALe?;:CHANnel1:OFFSet?;:CHANnel1:COUPling?",
+    "returns": {
+     "fields": [
+      {
+       "name": "state"
+      },
+      {
+       "name": "scale"
+      },
+      {
+       "name": "offset"
+      },
+      {
+       "name": "coupling"
+      }
+     ]
+    }
+   },
+   "channel_settings_2": {
+    "scpi": ":CHANnel2:DISPlay?;:CHANnel2:SCALe?;:CHANnel2:OFFSet?;:CHANnel2:COUPling?",
+    "returns": {
+     "fields": [
+      {
+       "name": "state"
+      },
+      {
+       "name": "scale"
+      },
+      {
+       "name": "offset"
+      },
+      {
+       "name": "coupling"
+      }
+     ]
+    }
+   },
+   "channel_settings_3": {
+    "scpi": ":CHANnel3:DISPlay?;:CHANnel3:SCALe?;:CHANnel3:OFFSet?;:CHANnel3:COUPling?",
+    "returns": {
+     "fields": [
+      {
+       "name": "state"
+      },
+      {
+       "name": "scale"
+      },
+      {
+       "name": "offset"
+      },
+      {
+       "name": "coupling"
+      }
+     ]
+    }
+   },
+   "channel_settings_4": {
+    "scpi": ":CHANnel4:DISPlay?;:CHANnel4:SCALe?;:CHANnel4:OFFSet?;:CHANnel4:COUPling?",
+    "returns": {
+     "fields": [
+      {
+       "name": "state"
+      },
+      {
+       "name": "scale"
+      },
+      {
+       "name": "offset"
+      },
+      {
+       "name": "coupling"
+      }
+     ]
+    }
+   },
+   "timebase_settings": {
+    "scpi": ":TIMebase:SCALe?;:TIMebase:POSition?;:TIMebase:MODE?",
+    "returns": {
+     "fields": [
+      {
+       "name": "scale"
+      },
+      {
+       "name": "delay"
+      },
+      {
+       "name": "mode"
+      }
+     ]
+    }
+   },
+   "trigger_settings": {
+    "scpi": ":TRIGger:MODE?;:TRIGger:SWEep?;:TRIGger:EDGE:SOURce?;:TRIGger:EDGE:SLOPe?;:TRIGger:EDGE:LEVel?",
+    "returns": {
+     "fields": [
+      {
+       "name": "mode"
+      },
+      {
+       "name": "sweep"
+      },
+      {
+       "name": "source"
+      },
+      {
+       "name": "slope"
+      },
+      {
+       "name": "level"
+      }
+     ]
+    }
+   },
+   "run_state": {
+    "scpi": ":OPERegister:CONDition?",
+    "returns": {
+     "fields": [
+      {
+       "name": "operation_condition"
+      }
+     ]
+    }
+   },
+   "acquire_settings": {
+    "scpi": ":ACQuire:TYPE?;:ACQuire:SRATe?;:ACQuire:POINts?",
+    "returns": {
+     "fields": [
+      {
+       "name": "type"
+      },
+      {
+       "name": "sample_rate"
+      },
+      {
+       "name": "points"
+      }
+     ]
+    }
+   },
+   "cursor_settings": {
+    "scpi": ":MARKer:MODE?;:MARKer:XDELta?;:MARKer:YDELta?",
+    "returns": {
+     "fields": [
+      {
+       "name": "mode"
+      },
+      {
+       "name": "time_difference"
+      },
+      {
+       "name": "volts_difference"
+      }
+     ]
+    }
+   },
+   "measurements_1": {
+    "scpi": ":MEASure:VPP? CHANnel1;:MEASure:VRMS? DISPlay,DC,CHANnel1;:MEASure:FREQuency? CHANnel1;:MEASure:RISetime? CHANnel1",
+    "returns": {
+     "fields": [
+      {
+       "name": "peak_to_peak"
+      },
+      {
+       "name": "root_mean_square"
+      },
+      {
+       "name": "frequency"
+      },
+      {
+       "name": "rise_time"
+      }
+     ]
+    }
+   },
+   "waveform_1": {
+    "scpi": ":WAVeform:SOURce CHANnel1;:WAVeform:FORMat ASCii;:WAVeform:POINts 1000;:WAVeform:DATA?;:WAVeform:XORigin?;:WAVeform:XINCrement?",
+    "returns": {
+     "fields": [
+      {
+       "name": "samples"
+      },
+      {
+       "name": "xorigin"
+      },
+      {
+       "name": "xincrement"
+      }
+     ]
+    }
+   },
+   "measurements_2": {
+    "scpi": ":MEASure:VPP? CHANnel2;:MEASure:VRMS? DISPlay,DC,CHANnel2;:MEASure:FREQuency? CHANnel2;:MEASure:RISetime? CHANnel2",
+    "returns": {
+     "fields": [
+      {
+       "name": "peak_to_peak"
+      },
+      {
+       "name": "root_mean_square"
+      },
+      {
+       "name": "frequency"
+      },
+      {
+       "name": "rise_time"
+      }
+     ]
+    }
+   },
+   "waveform_2": {
+    "scpi": ":WAVeform:SOURce CHANnel2;:WAVeform:FORMat ASCii;:WAVeform:POINts 1000;:WAVeform:DATA?;:WAVeform:XORigin?;:WAVeform:XINCrement?",
+    "returns": {
+     "fields": [
+      {
+       "name": "samples"
+      },
+      {
+       "name": "xorigin"
+      },
+      {
+       "name": "xincrement"
+      }
+     ]
+    }
+   },
+   "measurements_3": {
+    "scpi": ":MEASure:VPP? CHANnel3;:MEASure:VRMS? DISPlay,DC,CHANnel3;:MEASure:FREQuency? CHANnel3;:MEASure:RISetime? CHANnel3",
+    "returns": {
+     "fields": [
+      {
+       "name": "peak_to_peak"
+      },
+      {
+       "name": "root_mean_square"
+      },
+      {
+       "name": "frequency"
+      },
+      {
+       "name": "rise_time"
+      }
+     ]
+    }
+   },
+   "waveform_3": {
+    "scpi": ":WAVeform:SOURce CHANnel3;:WAVeform:FORMat ASCii;:WAVeform:POINts 1000;:WAVeform:DATA?;:WAVeform:XORigin?;:WAVeform:XINCrement?",
+    "returns": {
+     "fields": [
+      {
+       "name": "samples"
+      },
+      {
+       "name": "xorigin"
+      },
+      {
+       "name": "xincrement"
+      }
+     ]
+    }
+   },
+   "measurements_4": {
+    "scpi": ":MEASure:VPP? CHANnel4;:MEASure:VRMS? DISPlay,DC,CHANnel4;:MEASure:FREQuency? CHANnel4;:MEASure:RISetime? CHANnel4",
+    "returns": {
+     "fields": [
+      {
+       "name": "peak_to_peak"
+      },
+      {
+       "name": "root_mean_square"
+      },
+      {
+       "name": "frequency"
+      },
+      {
+       "name": "rise_time"
+      }
+     ]
+    }
+   },
+   "waveform_4": {
+    "scpi": ":WAVeform:SOURce CHANnel4;:WAVeform:FORMat ASCii;:WAVeform:POINts 1000;:WAVeform:DATA?;:WAVeform:XORigin?;:WAVeform:XINCrement?",
+    "returns": {
+     "fields": [
+      {
+       "name": "samples"
+      },
+      {
+       "name": "xorigin"
+      },
+      {
+       "name": "xincrement"
+      }
+     ]
+    }
+   }
+  }
+ }
+}

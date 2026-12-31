@@ -15,15 +15,48 @@ fn folder() -> PathBuf {
     })
 }
 
-/// The file `<model>.api.json` of the model, in the folder of its family's repository.
+/// A model's name as it is compared: its letters and digits, in capitals. A maker writes `DSO-X 2002A` where the folder
+/// of its command file is `DSOX2002A`.
+pub(crate) fn plain_name(model: &str) -> String {
+    model.chars().filter(char::is_ascii_alphanumeric).map(|character| character.to_ascii_uppercase()).collect()
+}
+
+/// The shortest model name that may stand for a longer folder name: shorter ones name too many models.
+const SHORTEST_START: usize = 5;
+
+/// The file `<model>.api.json` of the model, in the folder of its family's repository. The folder is the one named as
+/// the model, with or with no hyphens and spaces; else the only one whose name starts with the model's (`DSA815` has
+/// its commands in `DSA815-TG`).
 fn file_of(folder: &Path, model: &str) -> Option<PathBuf> {
-    std::fs::read_dir(folder).ok()?.flatten().map(|family| family.path().join(model).join(format!("{model}.api.json"))).find(|file| file.is_file())
+    let wanted = plain_name(model);
+    if wanted.is_empty() {
+        return None;
+    }
+    let mut files: Vec<(String, PathBuf)> = std::fs::read_dir(folder)
+        .ok()?
+        .flatten()
+        .flat_map(|family| std::fs::read_dir(family.path()).into_iter().flatten().flatten())
+        .filter_map(|model_folder| {
+            let name = model_folder.file_name().to_string_lossy().into_owned();
+            let file = model_folder.path().join(format!("{name}.api.json"));
+            file.is_file().then(|| (plain_name(&name), file))
+        })
+        .collect();
+    files.sort();
+    if let Some(found) = files.iter().position(|(name, _)| *name == wanted) {
+        return Some(files.swap_remove(found).1);
+    }
+    let mut starting = files.into_iter().filter(|(name, _)| wanted.len() >= SHORTEST_START && name.starts_with(&wanted));
+    let only = starting.next()?;
+    starting.next().is_none().then_some(only.1)
 }
 
 /// The family of the model's command file: `DMM` (Digital Multimeter), `Oscilloscope` and so on; empty with no file. A
-/// folder named after its repository (`APK.plugin.instruments.VISA.DMM`) gives the same word.
+/// folder named after its repository (`APK.plugin.instruments.VISA.DMM`) gives the same word. A model that has only a
+/// table of this repository (own_tables.rs) has that table's family.
 pub fn family_of(model: &str) -> String {
-    family_in(&folder(), model)
+    let family = family_in(&folder(), &crate::own_tables::stands_for(model));
+    if family.is_empty() { crate::own_tables::family_of(model) } else { family }
 }
 
 fn family_in(folder: &Path, model: &str) -> String {
@@ -55,9 +88,24 @@ fn message_of(name: &str, entry: &Value) -> Option<String> {
 }
 
 /// The NAB groups of `model`, the biggest first: name, description, the messages to send, and the names of the values.
+/// The groups of this repository's own tables (own_tables.rs) follow those of the installed command file, but for a
+/// group the installed file already names.
 pub fn of_model(model: &str) -> Vec<Value> {
-    let read = file_of(&folder(), model).and_then(|file| std::fs::read(file).ok());
-    read.and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok()).map(|file| groups_in(&file)).unwrap_or_default()
+    let read = file_of(&folder(), &crate::own_tables::stands_for(model)).and_then(|file| std::fs::read(file).ok());
+    let installed = read.and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok()).map(|file| groups_in(&file)).unwrap_or_default();
+    with_own(installed, crate::own_tables::tables_of(model))
+}
+
+/// `installed` and then the groups of each of `own` that `installed` does not name.
+fn with_own(mut groups: Vec<Value>, own: Vec<Value>) -> Vec<Value> {
+    for table in own {
+        for group in groups_in(&table) {
+            if !groups.iter().any(|held| held["name"] == group["name"]) {
+                groups.push(group);
+            }
+        }
+    }
+    groups
 }
 
 pub(crate) fn groups_in(file: &Value) -> Vec<Value> {
@@ -98,6 +146,39 @@ mod tests {
         assert_eq!(super::family_in(&folder, "2400"), "SMU");
         assert_eq!(super::family_in(&folder, "no such model"), "");
         std::fs::remove_dir_all(folder).expect("removed");
+    }
+
+    #[test]
+    fn a_model_is_found_as_its_maker_writes_it() {
+        let folder = std::env::temp_dir().join(format!("spellings-{}", std::process::id()));
+        for (family, model) in [("Oscilloscope", "DSOX2002A"), ("Oscilloscope", "DS1104Z"), ("Oscilloscope", "DS1104Z Plus"), ("Spectrum", "DSA815-TG"), ("Spectrum", "DSA832"), ("Power", "E3631A"), ("Power", "E3632A")] {
+            std::fs::create_dir_all(folder.join(family).join(model)).expect("a folder");
+            std::fs::write(folder.join(family).join(model).join(format!("{model}.api.json")), "{}").expect("a file");
+        }
+        let found = |model: &str| super::file_of(&folder, model).map(|file| file.parent().unwrap().file_name().unwrap().to_string_lossy().into_owned());
+        assert_eq!(found("DSO-X 2002A").as_deref(), Some("DSOX2002A"));
+        assert_eq!(found("dsox2002a").as_deref(), Some("DSOX2002A"));
+        // the model with no option has its commands in the folder of the model with it
+        assert_eq!(found("DSA815").as_deref(), Some("DSA815-TG"));
+        // the whole name comes before a longer one that starts with it
+        assert_eq!(found("DS1104Z").as_deref(), Some("DS1104Z"));
+        // too short, or the start of two folders: no guess
+        assert_eq!(found("DSA8"), None);
+        assert_eq!(found("E363"), None);
+        assert_eq!(found("DS110"), None);
+        assert_eq!(found(""), None);
+        assert_eq!(super::family_in(&folder, "DSO-X 2002A"), "Oscilloscope");
+        std::fs::remove_dir_all(folder).expect("removed");
+    }
+
+    #[test]
+    fn own_groups_follow_the_installed_ones_and_replace_none() {
+        let installed = super::groups_in(&json!({ "endpoints": { "nab": { "channel_settings_1": { "scpi": ":CHANnel1:SCALe?" } } } }));
+        let own = json!({ "endpoints": { "nab": { "channel_settings_1": { "scpi": ":CHANnel1:COUPling?" }, "pod_settings": { "scpi": ":POD1:THReshold?" } } } });
+        let groups = super::with_own(installed, vec![own]);
+        let names: Vec<&str> = groups.iter().filter_map(|group| group["name"].as_str()).collect();
+        assert_eq!(names, ["channel_settings_1", "pod_settings"]);
+        assert_eq!(groups[0]["messages"], json!([":CHANnel1:SCALe?"]));
     }
 
     #[test]

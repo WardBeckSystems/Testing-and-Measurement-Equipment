@@ -1,5 +1,11 @@
 //! A snapshot of an instrument: every NAB group of its model asked once, in the background, each value kept beside its
 //! name. The GET commands of the same files are these same questions.
+//!
+//! A whole snapshot asks every group. A steady snapshot asks only the groups that leave the instrument as it is: it
+//! leaves out a group that sets something before it asks (which waveform, which measurement source) or that starts a
+//! measurement (`READ?`, and `MEASure` on an instrument that sets itself up for it). The values of those groups stay from
+//! the last whole snapshot, each marked `held`. Why: the face asks again by itself on a timer, and only a person's
+//! press may change what the instrument does.
 
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -63,8 +69,34 @@ fn disturbs(part: &str) -> bool {
     question == "*ESR" || error_queue || status_event
 }
 
-/// What a snapshot asks of a model's groups: each group's name, its questions and the names of its values.
-fn planned(family: &str, groups: Vec<Value>) -> Vec<(String, Vec<String>, Vec<String>)> {
+/// The families whose MEASure questions read a value the instrument holds anyway, and change nothing of it. On an
+/// oscilloscope or an analyzer a MEASure question makes its channel the measurement source or sets up the measurement.
+const MEASURE_CHANGES_NOTHING: [&str; 2] = ["Load", "Power"];
+
+/// Tells if sending a message changes what the instrument does: a part that is a command, a question that starts a
+/// measurement, or a MEASure question on a family that sets itself up for it.
+fn changes_state(family: &str, message: &str) -> bool {
+    message.split(';').any(|part| {
+        let header = part.split_whitespace().next().unwrap_or_default().to_ascii_uppercase();
+        let header = header.trim_start_matches(':');
+        !header.ends_with('?') || header.starts_with("READ") || (header.starts_with("MEAS") && !MEASURE_CHANGES_NOTHING.contains(&family))
+    })
+}
+
+/// One group a snapshot asks.
+#[derive(Clone, Debug, PartialEq)]
+struct Planned {
+    name: String,
+    /// The questions of its messages, in the order their answers come back.
+    questions: Vec<String>,
+    /// The names of its values.
+    fields: Vec<String>,
+    /// Asking it changes what the instrument does: only a whole snapshot asks it.
+    changes: bool,
+}
+
+/// What a snapshot asks of a model's groups.
+fn planned(family: &str, groups: Vec<Value>) -> Vec<Planned> {
     let mut asked = HashSet::new();
     groups
         .into_iter()
@@ -74,18 +106,39 @@ fn planned(family: &str, groups: Vec<Value>) -> Vec<(String, Vec<String>, Vec<St
             if group["name"] == "GRAB" || messages.iter().any(|message| switches_function(family, message) || message.split(';').any(disturbs)) || !asked.insert(messages.join(";")) {
                 return None;
             }
-            // the questions of the messages, in the order their answers come back
             let questions = messages.iter().flat_map(|message| message.split(';')).filter(|part| part.contains('?')).map(str::to_owned).collect();
-            Some((group["name"].as_str()?.to_owned(), questions, group["fields"].as_array().map(|fields| fields.iter().filter_map(Value::as_str).map(str::to_owned).collect()).unwrap_or_default()))
+            let fields = group["fields"].as_array().map(|fields| fields.iter().filter_map(Value::as_str).map(str::to_owned).collect()).unwrap_or_default();
+            let changes = messages.iter().any(|message| changes_state(family, message));
+            Some(Planned { name: group["name"].as_str()?.to_owned(), questions, fields, changes })
         })
         .collect()
 }
 
-/// Starts a snapshot, unless one runs.
-pub fn take(identifier: &str, model: String) -> Result<(), String> {
-    let groups = planned(&crate::groups::family_of(&model), crate::instruments::groups(identifier)?);
+/// Why a steady snapshot of a model with groups asks nothing.
+const NOTHING_STEADY: &str = "every group of this model changes the instrument: read it with a press";
+
+/// The values a steady snapshot starts with: those of the groups it does not ask, kept from the snapshot before.
+fn held_from(readings: &[Value]) -> Vec<Value> {
+    readings
+        .iter()
+        .filter(|reading| reading["changes"] == true)
+        .cloned()
+        .map(|mut reading| {
+            reading["held"] = json!(true);
+            reading
+        })
+        .collect()
+}
+
+/// Starts a snapshot, unless one runs: a `whole` one of every group, or a steady one of the groups that change nothing.
+pub fn take(identifier: &str, model: String, whole: bool) -> Result<(), String> {
+    let mut groups = planned(&crate::groups::family_of(&model), crate::instruments::groups(identifier)?);
     if groups.is_empty() {
         return Err("no NAB groups for this model".to_owned());
+    }
+    groups.retain(|group| whole || !group.changes);
+    if groups.is_empty() {
+        return Err(NOTHING_STEADY.to_owned());
     }
     {
         let mut snapshots = all().lock().expect("the snapshots");
@@ -93,7 +146,8 @@ pub fn take(identifier: &str, model: String) -> Result<(), String> {
         if snapshot.running {
             return Ok(());
         }
-        *snapshot = Snapshot { running: true, total: groups.len(), ..Snapshot::default() };
+        let readings = if whole { Vec::new() } else { held_from(&snapshot.readings) };
+        *snapshot = Snapshot { running: true, total: groups.len(), readings, ..Snapshot::default() };
     }
     let identifier = identifier.to_owned();
     thread::spawn(move || {
@@ -103,9 +157,9 @@ pub fn take(identifier: &str, model: String) -> Result<(), String> {
 }
 
 /// Asks each planned group with `ask` and keeps what comes back, giving up on an instrument that stays silent.
-fn read(identifier: &str, groups: Vec<(String, Vec<String>, Vec<String>)>, mut ask: impl FnMut(&str) -> Result<String, String>) {
+fn read(identifier: &str, groups: Vec<Planned>, mut ask: impl FnMut(&str) -> Result<String, String>) {
     let mut silent = 0;
-    for (name, questions, fields) in groups {
+    for Planned { name, questions, fields, changes } in groups {
         let answer = ask(&name);
         silent = if answer.is_ok() { 0 } else { silent + 1 };
         let mut snapshots = all().lock().expect("the snapshots");
@@ -116,7 +170,11 @@ fn read(identifier: &str, groups: Vec<(String, Vec<String>, Vec<String>)>, mut a
                 for (index, value) in answer.split(';').enumerate() {
                     let field = fields.get(index).map(String::as_str).unwrap_or_default();
                     let question = questions.get(index).map(String::as_str).unwrap_or_default();
-                    snapshot.readings.push(json!({ "group": name, "name": field, "question": question, "value": value }));
+                    let mut reading = json!({ "group": name, "name": field, "question": question, "value": value });
+                    if changes {
+                        reading["changes"] = json!(true);
+                    }
+                    snapshot.readings.push(reading);
                 }
             }
             Err(error) if silent >= MOST_SILENT => {
@@ -136,7 +194,7 @@ mod tests {
     /// The groups a snapshot sends of a command file, with their messages.
     fn sent(family: &str, file: &Value) -> Vec<String> {
         let groups = crate::groups::groups_in(file);
-        let names: Vec<String> = super::planned(family, groups.clone()).into_iter().map(|(name, _, _)| name).collect();
+        let names: Vec<String> = super::planned(family, groups.clone()).into_iter().map(|group| group.name).collect();
         groups
             .iter()
             .filter(|group| names.iter().any(|name| group["name"] == name.as_str()))
@@ -187,8 +245,45 @@ mod tests {
     }
 
     /// A list of planned groups with these names, one question each.
-    fn named(count: usize) -> Vec<(String, Vec<String>, Vec<String>)> {
-        (0..count).map(|number| (format!("group {number}"), vec!["*STB?".to_owned()], vec!["status".to_owned()])).collect()
+    fn named(count: usize) -> Vec<super::Planned> {
+        (0..count).map(|number| super::Planned { name: format!("group {number}"), questions: vec!["*STB?".to_owned()], fields: vec!["status".to_owned()], changes: false }).collect()
+    }
+
+    #[test]
+    fn a_group_that_sets_or_starts_something_is_marked() {
+        for (family, message) in [("Oscilloscope", ":WAVeform:SOURce CHANnel1;:WAVeform:DATA?"), ("Oscilloscope", ":MEASure:VPP? CHANnel1"), ("Spectrum", ":MEASure:CHPower?"),
+            ("DMM", "FUNCtion?;:READ?"), ("Counter", ":READ?"), ("", "read?")] {
+            assert!(super::changes_state(family, message), "{family} {message}");
+        }
+        for (family, message) in [("Oscilloscope", ":CHANnel1:SCALe?;:CHANnel1:OFFSet?"), ("Power", "MEAS:VOLT?;:MEAS:CURR?"), ("Load", ":MEASure:VOLTage:DC?"), ("DMM", ":FETCh?"),
+            ("Spectrum", ":TRACe1:DATA?;:FREQuency:STARt?"), ("LCR", ":FETCh:IMPedance:FORMatted?"), ("Audio", "SENSe1:DATA1?")] {
+            assert!(!super::changes_state(family, message), "{family} {message}");
+        }
+        let file = json!({ "endpoints": { "nab": {
+            "channel_settings_1": { "scpi": ":CHANnel1:SCALe?" },
+            "waveform_1": { "scpi": ":WAVeform:SOURce CHANnel1;:WAVeform:DATA?" },
+        } } });
+        let marked: Vec<(String, bool)> = super::planned("Oscilloscope", crate::groups::groups_in(&file)).into_iter().map(|group| (group.name, group.changes)).collect();
+        assert_eq!(marked, [("channel_settings_1".to_owned(), false), ("waveform_1".to_owned(), true)]);
+    }
+
+    #[test]
+    fn a_steady_snapshot_keeps_what_only_a_press_reads() {
+        let mut groups = named(2);
+        groups[1].changes = true;
+        super::all().lock().expect("the snapshots").insert("pressed".to_owned(), super::Snapshot { running: true, total: 2, ..Default::default() });
+        super::read("pressed", groups, |name| Ok(if name == "group 1" { "7" } else { "1" }.to_owned()));
+        let whole = super::state("pressed");
+        assert_eq!(whole["readings"][1], json!({ "group": "group 1", "name": "status", "question": "*STB?", "value": "7", "changes": true }));
+        assert_eq!(whole["readings"][0].get("changes"), None);
+        let held = super::held_from(whole["readings"].as_array().expect("readings"));
+        assert_eq!(held, [json!({ "group": "group 1", "name": "status", "question": "*STB?", "value": "7", "changes": true, "held": true })]);
+        // the steady one after it: the held value first, then what was asked anew
+        super::all().lock().expect("the snapshots").insert("pressed".to_owned(), super::Snapshot { running: true, total: 1, readings: held, ..Default::default() });
+        super::read("pressed", named(1), |_| Ok("2".to_owned()));
+        let steady = super::state("pressed");
+        assert_eq!((steady["readings"][0]["value"].as_str(), steady["readings"][0]["held"].as_bool()), (Some("7"), Some(true)));
+        assert_eq!((steady["readings"][1]["value"].as_str(), steady["readings"][1].get("held")), (Some("2"), None));
     }
 
     /// The state a reading of `count` groups leaves behind, with a fake instrument.

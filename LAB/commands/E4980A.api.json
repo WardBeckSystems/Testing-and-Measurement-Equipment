@@ -1,0 +1,68 @@
+{
+ "family": "LCR",
+ "manufacturer": "Keysight",
+ "models": [
+  "E4980A",
+  "E4980AL"
+ ],
+ "notes": "The Keysight E4980A and E4980AL precision LCR (inductance, capacitance, resistance) meters, after the E4980A / E4980AL User's Guide, SCPI command reference. :FETCh:IMPedance:FORMatted? answers the last measurement made and starts none. Queries only. Written from the manual; not tried on an instrument.",
+ "endpoints": {
+  "nab": {
+   "lcr_settings": {
+    "scpi": ":FUNCtion:IMPedance:TYPE?;:FREQuency:CW?;:VOLTage:LEVel?",
+    "returns": {
+     "fields": [
+      {
+       "name": "function"
+      },
+      {
+       "name": "frequency"
+      },
+      {
+       "name": "level"
+      }
+     ]
+    }
+   },
+   "bias_settings": {
+    "scpi": ":BIAS:STATe?;:BIAS:VOLTage:LEVel?",
+    "returns": {
+     "fields": [
+      {
+       "name": "state"
+      },
+      {
+       "name": "volts"
+      }
+     ]
+    }
+   },
+   "correction_settings": {
+    "scpi": ":CORRection:OPEN:STATe?;:CORRection:SHORt:STATe?;:CORRection:LOAD:STATe?",
+    "returns": {
+     "fields": [
+      {
+       "name": "open"
+      },
+      {
+       "name": "short"
+      },
+      {
+       "name": "load"
+      }
+     ]
+    }
+   },
+   "lcr_reading": {
+    "scpi": ":FETCh:IMPedance:FORMatted?",
+    "returns": {
+     "fields": [
+      {
+       "name": "primary_secondary_status"
+      }
+     ]
+    }
+   }
+  }
+ }
+}
