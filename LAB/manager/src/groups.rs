@@ -87,13 +87,25 @@ fn message_of(name: &str, entry: &Value) -> Option<String> {
     filled(entry["scpi"].as_str()?, name, &values).filter(|message| only_asks(message))
 }
 
+/// The models whose USB (Universal Serial Bus) link hangs, until the instrument is switched off and on, after a question
+/// that it does not know: only the groups named here are offered or asked. An Agilent N9340B hung on 2027-01-02 at the group
+/// after these two (`BWIDth:INTegration?`), and no clearing of the link or reset of the port brought it back.
+const ASK_ONLY: [(&str, &[&str]); 1] = [("N9340B", &["Attenuation", "Frequency_settings"])];
+
+/// Tells if `group` may be asked of `model`.
+fn may_ask(model: &str, group: &str) -> bool {
+    ASK_ONLY.iter().find(|(named, _)| model.trim().eq_ignore_ascii_case(named)).is_none_or(|(_, groups)| groups.contains(&group))
+}
+
 /// The NAB groups of `model`, the biggest first: name, description, the messages to send, and the names of the values.
 /// The groups of this repository's own tables (own_tables.rs) follow those of the installed command file, but for a
 /// group the installed file already names.
 pub fn of_model(model: &str) -> Vec<Value> {
     let read = file_of(&folder(), &crate::own_tables::stands_for(model)).and_then(|file| std::fs::read(file).ok());
     let installed = read.and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok()).map(|file| groups_in(&file)).unwrap_or_default();
-    with_own(installed, crate::own_tables::tables_of(model))
+    let mut groups = with_own(installed, crate::own_tables::tables_of(model));
+    groups.retain(|group| may_ask(model, group["name"].as_str().unwrap_or_default()));
+    groups
 }
 
 /// `installed` and then the groups of each of `own` that `installed` does not name.
@@ -134,6 +146,13 @@ pub(crate) fn groups_in(file: &Value) -> Vec<Value> {
 #[cfg(test)]
 mod tests {
     use serde_json::json;
+
+    #[test]
+    fn a_model_that_hangs_is_asked_only_what_it_answers() {
+        assert!(super::may_ask("N9340B", "Frequency_settings") && super::may_ask("n9340b ", "Attenuation"));
+        assert!(!super::may_ask("N9340B", "Get_Bwidth_Integration"));
+        assert!(super::may_ask("34401A", "Get_Func"));
+    }
 
     #[test]
     fn the_family_is_the_folder_of_the_command_file() {

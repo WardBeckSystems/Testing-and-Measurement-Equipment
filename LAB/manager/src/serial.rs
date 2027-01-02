@@ -83,6 +83,14 @@ pub fn ports() -> Vec<(String, u16)> {
     found
 }
 
+/// `O_NOCTTY` of the system's `fcntl.h`: the port does not become the terminal of this process. Why: a service has no
+/// terminal, so the first port it opened became one, and the system ended the host (the hang-up signal) when that
+/// adapter was pulled out.
+#[cfg(target_os = "linux")]
+const NOT_OUR_TERMINAL: i32 = 0o400;
+#[cfg(not(target_os = "linux"))]
+const NOT_OUR_TERMINAL: i32 = 0x2_0000;
+
 /// Sets the port as `line_of` says (no ladder of settings is tried: a wrong one is a command error to the meter, and it
 /// beeps), a read giving up after half a second of silence.
 fn set_line(path: &str) -> Result<File, String> {
@@ -91,7 +99,8 @@ fn set_line(path: &str) -> Result<File, String> {
     if !set.is_ok_and(|status| status.success()) {
         return Err("the serial port cannot be set: is it in use, and are you in the group dialout?".to_owned());
     }
-    OpenOptions::new().read(true).write(true).open(path).map_err(|error| error.to_string())
+    use std::os::unix::fs::OpenOptionsExt;
+    OpenOptions::new().read(true).write(true).custom_flags(NOT_OUR_TERMINAL).open(path).map_err(|error| error.to_string())
 }
 
 /// Reads one line, waiting `milliseconds` for it.

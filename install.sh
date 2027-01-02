@@ -90,7 +90,8 @@ Description=Testing and Measurement Equipment host
 
 [Service]
 ExecStart="$folder/LAB/manager/target/release/test-equipment-host"
-Restart=on-failure
+Restart=always
+RestartSec=2
 
 [Install]
 WantedBy=default.target
