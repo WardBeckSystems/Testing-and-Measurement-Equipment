@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
 /// The biggest group of a model: every query it answered on the bench, sent in pieces its input buffer holds.
-const BIGGEST: &str = "GRAB";
+pub(crate) const BIGGEST: &str = "GRAB";
 
 /// The folder of the command files: `TEST_EQUIPMENT_COMMANDS`, or `visa` in the host's settings folder.
 fn folder() -> PathBuf {
@@ -134,6 +134,8 @@ pub fn of_model(model: &str) -> Vec<Value> {
     let installed = read.and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok()).map(|file| groups_in(&file)).unwrap_or_default();
     let mut groups = with_own(installed, crate::own_tables::tables_of(model));
     groups.retain(|group| may_ask(model, group["name"].as_str().unwrap_or_default()));
+    let settings = crate::settings::group(model, &groups);
+    groups.extend(settings);
     groups
 }
 

@@ -8,6 +8,7 @@
 
 use crate::groups::plain_name;
 use serde_json::{json, Map, Value};
+use std::collections::HashSet;
 use std::sync::OnceLock;
 
 const FILE: &str = include_str!("../../commands/panel-settings.json");
@@ -37,6 +38,20 @@ pub fn offered(model: &str) -> Value {
         None => json!({ "number": true, "unit": control["unit"] }),
     };
     controls(model).map(|controls| controls.iter().map(|(name, control)| (name.clone(), described(control))).collect::<Map<_, _>>()).unwrap_or_default().into()
+}
+
+/// The group that asks how each key and knob of `model` is set, but for the questions that `groups` ask already: so the
+/// panel shows a setting made at the instrument too. Nothing for a model with no table, or with no question left.
+pub fn group(model: &str, groups: &[Value]) -> Option<Value> {
+    let plain = |question: &str| question.trim().trim_start_matches(':').to_ascii_uppercase();
+    // no snapshot asks the biggest group: its questions count only where another group has them
+    let messages = groups.iter().filter(|group| group["name"] != crate::groups::BIGGEST).flat_map(|group| group["messages"].as_array().into_iter().flatten().filter_map(Value::as_str));
+    // a group that sets something is asked on a press only
+    let mut asked: HashSet<String> = messages.filter(|message| message.split(';').all(|part| part.ends_with('?'))).flat_map(|message| message.split(';')).map(plain).collect();
+    let questions = controls(model)?.values().filter_map(|control| control["ask"].as_str()).flat_map(|question| question.split(';'));
+    let left: Vec<&str> = questions.filter(|question| asked.insert(plain(question))).collect();
+    let fields: Vec<&str> = left.iter().map(|question| question.trim_matches([':', '?'])).collect();
+    (!left.is_empty()).then(|| json!({ "name": "panel_settings", "description": "how the keys and knobs of the panel are set", "messages": left, "fields": fields }))
 }
 
 /// The entry of `words` for an answer: the longest word it starts with, else the one named `*`.
@@ -212,6 +227,15 @@ mod tests {
         assert!(sent("34401A", &up, &[("FUNCtion?", "\"CONT\"")]).is_err());
         let series = json!({ "control": "MODEL/CIRCUIT", "key": "SERIES" });
         assert_eq!(sent("4263A", &series, &[(":CALCulate1:FORMat?", "CP")]).expect("sent")[1], ":SENSe:FUNCtion \"FIMP\";:CALCulate1:FORMat CS;:CALCulate1:FORMat?;:CALCulate2:FORMat?");
+    }
+
+    #[test]
+    fn a_group_asks_the_settings_that_no_other_group_asks() {
+        let others = [json!({ "name": "GRAB", "messages": [":MARKer:MODE?"] }), json!({ "messages": [":TRIGger:SWEep?;:TIMebase:MODE?"] }), json!({ "messages": [":TRIGger:MODE EDGE;:TRIGger:MODE?"] })];
+        let group = super::group("54641D", &others).expect("a group");
+        let asks = |question: &str| group["messages"].as_array().expect("messages").iter().any(|message| message == question);
+        assert!(asks(":TRIGger:MODE?") && asks(":MARKer:MODE?") && !asks(":TRIGger:SWEep?") && !asks(":TIMebase:MODE?"));
+        assert_eq!(super::group("unknown", &[]), None);
     }
 
     /// Checks one entry of the table, and those it selects from.
