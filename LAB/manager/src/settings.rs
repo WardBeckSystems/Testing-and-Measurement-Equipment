@@ -34,8 +34,9 @@ pub fn offered(model: &str) -> Value {
             "keys": keys.keys().collect::<Vec<_>>(),
             "numbers": keys.iter().filter(|(_, key)| key.get("step").is_some()).map(|(legend, _)| legend).collect::<Vec<_>>(),
             "confirm": control["confirm"],
+            "replay": control["replay"] != false,
         }),
-        None => json!({ "number": true, "unit": control["unit"] }),
+        None => json!({ "number": true, "unit": control["unit"], "replay": control["replay"] != false }),
     };
     controls(model).map(|controls| controls.iter().map(|(name, control)| (name.clone(), described(control))).collect::<Map<_, _>>()).unwrap_or_default().into()
 }
@@ -110,7 +111,8 @@ fn stepped(step: &Value, now: f64, steps: f64, ask: Ask) -> Result<f64, String> 
         (Some(size), ..) => size,
         // one in the given significant digit of the value there is
         (_, Some(digit), _) => 10f64.powf(now.abs().max(1e-6).log10().floor() - digit as f64 + 1.0),
-        (_, _, Some(question)) => step["share"].as_f64().unwrap_or(1.0) * number_of(question, ask)?,
+        // a part of another setting: from where it is, so that as many steps back bring the same value again
+        (_, _, Some(question)) => return Ok(now + steps * step["share"].as_f64().unwrap_or(1.0) * number_of(question, ask)?),
         _ => return Err("this one takes no steps".to_owned()),
     };
     Ok((now / size + steps).round() * size)
@@ -215,6 +217,8 @@ mod tests {
         }
         let moved = turned("VERTICAL 1-2/CH 1/POSITION", 2, &[(":CHANnel1:SCALe?", "5"), (":CHANnel1:OFFSet?", "0")]);
         assert_eq!(moved, Ok(":CHANnel1:OFFSet 1E0;:CHANnel1:OFFSet?".to_owned()));
+        let centred = sent("N9340B", &json!({ "control": "FREQUENCY/TUNE/CENTER", "steps": 1 }), &[(":FREQuency:CENTer?", "+1.485E+09"), (":FREQuency:SPAN?", "+2.0E+06")]).expect("sent");
+        assert!(centred.last().is_some_and(|message| message.starts_with(":FREQuency:CENTer 1.4852E9;")), "{centred:?}");
         let tuned = sent("33220A", &json!({ "control": "FREQUENCY/SET/FREQUENCY", "steps": 1 }), &[("FREQuency?", "+1.0000000000000E+03")]);
         assert_eq!(tuned.map(|heard| heard[1].clone()), Ok("FREQuency 1.1E3;:FREQuency?".to_owned()));
     }

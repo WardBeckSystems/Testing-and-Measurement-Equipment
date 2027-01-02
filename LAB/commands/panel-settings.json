@@ -1,5 +1,5 @@
 {
- "notes": "What each key and knob of a front panel on the LAB TEST BENCH sends to the instrument, by model. Nothing else can be set. A control is named MODULE/GROUP, and MODULE/GROUP/KNOB for a knob, as web/lab-panel-tables.ts of Lab-Bench.WBSps.ca names it. See LAB/README.md.",
+ "notes": "What each key and knob of a front panel on the LAB TEST BENCH sends to the instrument, by model. Nothing else can be set. A control is named MODULE/GROUP, and MODULE/GROUP/KNOB for a knob, as web/lab-panel-tables.ts of Lab-Bench.WBSps.ca names it. See LAB/README.md. `replay` false: a recording must not make this setting again by itself.",
  "tables": [
   {
    "models": [
@@ -754,8 +754,8 @@
     "LEVEL/VOLTS": {
      "ask": ":SOURce:VOLTage?",
      "keys": {
-      "0.3 V": ":SOURce:VOLTage 0.3",
-      "0.6 V": ":SOURce:VOLTage 0.6",
+      "0.25 V": ":SOURce:VOLTage 0.25",
+      "0.5 V": ":SOURce:VOLTage 0.5",
       "1 V": ":SOURce:VOLTage 1"
      }
     },
@@ -771,7 +771,8 @@
        2
       ]
      },
-     "unit": "V"
+     "unit": "V",
+     "replay": false
     },
     "MODEL/CIRCUIT": {
      "ask": ":CALCulate1:FORMat?;:CALCulate2:FORMat?",
@@ -913,7 +914,8 @@
      "keys": {
       "OFF": "OUTPut OFF",
       "ON": "OUTPut ON"
-     }
+     },
+     "replay": false
     }
    }
   },
@@ -1026,7 +1028,8 @@
      "keys": {
       "OFF": "OUTPut OFF",
       "ON": "OUTPut ON"
-     }
+     },
+     "replay": false
     }
    }
   }
