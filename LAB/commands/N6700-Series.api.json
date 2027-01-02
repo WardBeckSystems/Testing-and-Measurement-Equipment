@@ -1,0 +1,222 @@
+{
+ "family": "Power",
+ "manufacturer": "Agilent / Keysight",
+ "models": [
+  "N6700A",
+  "N6700B",
+  "N6700C",
+  "N6701A",
+  "N6701C",
+  "N6702A",
+  "N6702C",
+  "N6705A",
+  "N6705B",
+  "N6705C"
+ ],
+ "instead": true,
+ "notes": "The N6700 modular power system: SCPI in which each question names its output, as (@1). An output with no module does not answer. Queries only. Not tried on an instrument.",
+ "endpoints": {
+  "nab": {
+   "volts_1": {
+    "scpi": "MEASure:VOLTage? (@1)",
+    "returns": {
+     "fields": [
+      {
+       "name": "volts_1"
+      }
+     ]
+    }
+   },
+   "amps_1": {
+    "scpi": "MEASure:CURRent? (@1)",
+    "returns": {
+     "fields": [
+      {
+       "name": "amps_1"
+      }
+     ]
+    }
+   },
+   "set_volts_1": {
+    "scpi": "VOLTage? (@1)",
+    "returns": {
+     "fields": [
+      {
+       "name": "set_volts_1"
+      }
+     ]
+    }
+   },
+   "set_amps_1": {
+    "scpi": "CURRent? (@1)",
+    "returns": {
+     "fields": [
+      {
+       "name": "set_amps_1"
+      }
+     ]
+    }
+   },
+   "output_1": {
+    "scpi": "OUTPut? (@1)",
+    "returns": {
+     "fields": [
+      {
+       "name": "output_1"
+      }
+     ]
+    }
+   },
+   "volts_2": {
+    "scpi": "MEASure:VOLTage? (@2)",
+    "returns": {
+     "fields": [
+      {
+       "name": "volts_2"
+      }
+     ]
+    }
+   },
+   "amps_2": {
+    "scpi": "MEASure:CURRent? (@2)",
+    "returns": {
+     "fields": [
+      {
+       "name": "amps_2"
+      }
+     ]
+    }
+   },
+   "set_volts_2": {
+    "scpi": "VOLTage? (@2)",
+    "returns": {
+     "fields": [
+      {
+       "name": "set_volts_2"
+      }
+     ]
+    }
+   },
+   "set_amps_2": {
+    "scpi": "CURRent? (@2)",
+    "returns": {
+     "fields": [
+      {
+       "name": "set_amps_2"
+      }
+     ]
+    }
+   },
+   "output_2": {
+    "scpi": "OUTPut? (@2)",
+    "returns": {
+     "fields": [
+      {
+       "name": "output_2"
+      }
+     ]
+    }
+   },
+   "volts_3": {
+    "scpi": "MEASure:VOLTage? (@3)",
+    "returns": {
+     "fields": [
+      {
+       "name": "volts_3"
+      }
+     ]
+    }
+   },
+   "amps_3": {
+    "scpi": "MEASure:CURRent? (@3)",
+    "returns": {
+     "fields": [
+      {
+       "name": "amps_3"
+      }
+     ]
+    }
+   },
+   "set_volts_3": {
+    "scpi": "VOLTage? (@3)",
+    "returns": {
+     "fields": [
+      {
+       "name": "set_volts_3"
+      }
+     ]
+    }
+   },
+   "set_amps_3": {
+    "scpi": "CURRent? (@3)",
+    "returns": {
+     "fields": [
+      {
+       "name": "set_amps_3"
+      }
+     ]
+    }
+   },
+   "output_3": {
+    "scpi": "OUTPut? (@3)",
+    "returns": {
+     "fields": [
+      {
+       "name": "output_3"
+      }
+     ]
+    }
+   },
+   "volts_4": {
+    "scpi": "MEASure:VOLTage? (@4)",
+    "returns": {
+     "fields": [
+      {
+       "name": "volts_4"
+      }
+     ]
+    }
+   },
+   "amps_4": {
+    "scpi": "MEASure:CURRent? (@4)",
+    "returns": {
+     "fields": [
+      {
+       "name": "amps_4"
+      }
+     ]
+    }
+   },
+   "set_volts_4": {
+    "scpi": "VOLTage? (@4)",
+    "returns": {
+     "fields": [
+      {
+       "name": "set_volts_4"
+      }
+     ]
+    }
+   },
+   "set_amps_4": {
+    "scpi": "CURRent? (@4)",
+    "returns": {
+     "fields": [
+      {
+       "name": "set_amps_4"
+      }
+     ]
+    }
+   },
+   "output_4": {
+    "scpi": "OUTPut? (@4)",
+    "returns": {
+     "fields": [
+      {
+       "name": "output_4"
+      }
+     ]
+    }
+   }
+  }
+ }
+}

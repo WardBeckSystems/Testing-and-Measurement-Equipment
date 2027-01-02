@@ -1,0 +1,218 @@
+{
+ "family": "Spectrum",
+ "manufacturer": "HP / Agilent",
+ "models": [
+  "8560A",
+  "8561A",
+  "8562A",
+  "8561B",
+  "8560E",
+  "8561E",
+  "8562E",
+  "8563E",
+  "8564E",
+  "8565E",
+  "8560EC",
+  "8561EC",
+  "8562EC",
+  "8563EC",
+  "8564EC",
+  "8565EC",
+  "8590SERIES",
+  "8590A",
+  "8590B",
+  "8590C",
+  "8590D",
+  "8590E",
+  "8590EM",
+  "8590L",
+  "8591A",
+  "8591B",
+  "8591C",
+  "8591D",
+  "8591E",
+  "8591EM",
+  "8591L",
+  "8592A",
+  "8592B",
+  "8592C",
+  "8592D",
+  "8592E",
+  "8592EM",
+  "8592L",
+  "8593A",
+  "8593B",
+  "8593C",
+  "8593D",
+  "8593E",
+  "8593EM",
+  "8593L",
+  "8594A",
+  "8594B",
+  "8594C",
+  "8594D",
+  "8594E",
+  "8594EM",
+  "8594L",
+  "8595A",
+  "8595B",
+  "8595C",
+  "8595D",
+  "8595E",
+  "8595EM",
+  "8595L",
+  "8596A",
+  "8596B",
+  "8596C",
+  "8596D",
+  "8596E",
+  "8596EM",
+  "8596L"
+ ],
+ "instead": true,
+ "notes": "The HP 8560 and 8590 Series spectrum analyzers: their own two-letter language, made before SCPI, after the 8560 E-Series User's Guide and the Agilent PSA Programming Conversion Guide (E4440-90139). Each question is sent by itself. Queries only. Written from the manual; not tried on an instrument.",
+ "endpoints": {
+  "nab": {
+   "center": {
+    "scpi": "CF?",
+    "returns": {
+     "fields": [
+      {
+       "name": "center"
+      }
+     ]
+    }
+   },
+   "span": {
+    "scpi": "SP?",
+    "returns": {
+     "fields": [
+      {
+       "name": "span"
+      }
+     ]
+    }
+   },
+   "reference_level": {
+    "scpi": "RL?",
+    "returns": {
+     "fields": [
+      {
+       "name": "reference_level"
+      }
+     ]
+    }
+   },
+   "attenuation": {
+    "scpi": "AT?",
+    "returns": {
+     "fields": [
+      {
+       "name": "attenuation"
+      }
+     ]
+    }
+   },
+   "resolution_bandwidth": {
+    "scpi": "RB?",
+    "returns": {
+     "fields": [
+      {
+       "name": "resolution_bandwidth"
+      }
+     ]
+    }
+   },
+   "video_bandwidth": {
+    "scpi": "VB?",
+    "returns": {
+     "fields": [
+      {
+       "name": "video_bandwidth"
+      }
+     ]
+    }
+   },
+   "sweep_time": {
+    "scpi": "ST?",
+    "returns": {
+     "fields": [
+      {
+       "name": "sweep_time"
+      }
+     ]
+    }
+   },
+   "scale": {
+    "scpi": "LG?",
+    "returns": {
+     "fields": [
+      {
+       "name": "scale"
+      }
+     ]
+    }
+   },
+   "detector": {
+    "scpi": "DET?",
+    "returns": {
+     "fields": [
+      {
+       "name": "detector"
+      }
+     ]
+    }
+   },
+   "marker_frequency": {
+    "scpi": "MKF?",
+    "returns": {
+     "fields": [
+      {
+       "name": "marker_frequency"
+      }
+     ]
+    }
+   },
+   "marker_level": {
+    "scpi": "MKA?",
+    "returns": {
+     "fields": [
+      {
+       "name": "marker_level"
+      }
+     ]
+    }
+   },
+   "start": {
+    "scpi": "FA?",
+    "returns": {
+     "fields": [
+      {
+       "name": "start"
+      }
+     ]
+    }
+   },
+   "stop": {
+    "scpi": "FB?",
+    "returns": {
+     "fields": [
+      {
+       "name": "stop"
+      }
+     ]
+    }
+   },
+   "units": {
+    "scpi": "AUNITS?",
+    "returns": {
+     "fields": [
+      {
+       "name": "units"
+      }
+     ]
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,181 @@
+{
+ "family": "VNA",
+ "manufacturer": "HP / Agilent",
+ "models": [
+  "8719ES",
+  "8720ES",
+  "8722ES",
+  "8753ES",
+  "8719D",
+  "8720D",
+  "8722D",
+  "8753D",
+  "8753E"
+ ],
+ "instead": true,
+ "notes": "The HP 8753 and 8720 network analyzers: their own four-letter language, made before SCPI, after the 8753ET/ES and 8720ET/ES Programmer's Guide (08753-90475). Each question is sent by itself. Queries only. Written from the manual; not tried on an instrument.",
+ "endpoints": {
+  "nab": {
+   "start": {
+    "scpi": "STAR?",
+    "returns": {
+     "fields": [
+      {
+       "name": "start"
+      }
+     ]
+    }
+   },
+   "stop": {
+    "scpi": "STOP?",
+    "returns": {
+     "fields": [
+      {
+       "name": "stop"
+      }
+     ]
+    }
+   },
+   "points": {
+    "scpi": "POIN?",
+    "returns": {
+     "fields": [
+      {
+       "name": "points"
+      }
+     ]
+    }
+   },
+   "power": {
+    "scpi": "POWE?",
+    "returns": {
+     "fields": [
+      {
+       "name": "power"
+      }
+     ]
+    }
+   },
+   "sweep_time": {
+    "scpi": "SWET?",
+    "returns": {
+     "fields": [
+      {
+       "name": "sweep_time"
+      }
+     ]
+    }
+   },
+   "if_bandwidth": {
+    "scpi": "IFBW?",
+    "returns": {
+     "fields": [
+      {
+       "name": "if_bandwidth"
+      }
+     ]
+    }
+   },
+   "averaging": {
+    "scpi": "AVERO?",
+    "returns": {
+     "fields": [
+      {
+       "name": "averaging"
+      }
+     ]
+    }
+   },
+   "log_magnitude": {
+    "scpi": "LOGM?",
+    "returns": {
+     "fields": [
+      {
+       "name": "log_magnitude"
+      }
+     ]
+    }
+   },
+   "phase": {
+    "scpi": "PHAS?",
+    "returns": {
+     "fields": [
+      {
+       "name": "phase"
+      }
+     ]
+    }
+   },
+   "swr": {
+    "scpi": "SWR?",
+    "returns": {
+     "fields": [
+      {
+       "name": "swr"
+      }
+     ]
+    }
+   },
+   "smith": {
+    "scpi": "SMIC?",
+    "returns": {
+     "fields": [
+      {
+       "name": "smith"
+      }
+     ]
+    }
+   },
+   "delay": {
+    "scpi": "DELA?",
+    "returns": {
+     "fields": [
+      {
+       "name": "delay"
+      }
+     ]
+    }
+   },
+   "S11": {
+    "scpi": "S11?",
+    "returns": {
+     "fields": [
+      {
+       "name": "S11"
+      }
+     ]
+    }
+   },
+   "S21": {
+    "scpi": "S21?",
+    "returns": {
+     "fields": [
+      {
+       "name": "S21"
+      }
+     ]
+    }
+   },
+   "S12": {
+    "scpi": "S12?",
+    "returns": {
+     "fields": [
+      {
+       "name": "S12"
+      }
+     ]
+    }
+   },
+   "S22": {
+    "scpi": "S22?",
+    "returns": {
+     "fields": [
+      {
+       "name": "S22"
+      }
+     ]
+    }
+   }
+  }
+ }
+}

@@ -65,6 +65,10 @@ fn switches_function(family: &str, message: &str) -> bool {
 /// event status register, the error queue, the event registers of SCPI (Standard Commands for Programmable
 /// Instruments)), or a command that triggers, initiates or aborts a measurement.
 fn disturbs(part: &str) -> bool {
+    // a reading that a person's press takes, as READ? is
+    if crate::groups::TRIGGERED_READINGS.contains(&part) {
+        return false;
+    }
     let header = part.split_whitespace().next().unwrap_or_default().to_ascii_uppercase();
     let header = header.trim_start_matches(':');
     let Some(question) = header.strip_suffix('?') else {
@@ -92,6 +96,10 @@ fn changes_state(family: &str, message: &str) -> bool {
     message.split(';').any(|part| {
         let header = part.split_whitespace().next().unwrap_or_default().to_ascii_uppercase();
         let header = header.trim_start_matches(':');
+        // a value that a script prints is only read
+        if header.starts_with("PRINT(") {
+            return false;
+        }
         !header.ends_with('?') || header.starts_with("READ") || (header.starts_with("MEAS") && !MEASURE_CHANGES_NOTHING.contains(&family))
     })
 }
@@ -119,7 +127,7 @@ fn planned(family: &str, groups: Vec<Value>) -> Vec<Planned> {
             if group["name"] == "GRAB" || messages.iter().any(|message| switches_function(family, message) || message.split(';').any(disturbs)) || !asked.insert(messages.join(";")) {
                 return None;
             }
-            let questions = messages.iter().flat_map(|message| message.split(';')).filter(|part| part.contains('?')).map(str::to_owned).collect();
+            let questions = messages.iter().flat_map(|message| message.split(';')).filter(|part| crate::groups::answers(part)).map(str::to_owned).collect();
             let fields = group["fields"].as_array().map(|fields| fields.iter().filter_map(Value::as_str).map(str::to_owned).collect()).unwrap_or_default();
             let changes = messages.iter().any(|message| changes_state(family, message));
             Some(Planned { name: group["name"].as_str()?.to_owned(), questions, fields, changes })

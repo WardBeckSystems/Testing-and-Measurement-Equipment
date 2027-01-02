@@ -1,0 +1,124 @@
+{
+ "family": "Spectrum",
+ "manufacturer": "HP",
+ "models": [
+  "8566B",
+  "8568B"
+ ],
+ "instead": true,
+ "notes": "The HP 8566B and 8568B spectrum analyzers: their own two-letter language, after the HP 8566B/68B column of the Agilent PSA Programming Conversion Guide (E4440-90139). Each question is sent by itself. Queries only. Written from the manual; not tried on an instrument.",
+ "endpoints": {
+  "nab": {
+   "center": {
+    "scpi": "CF?",
+    "returns": {
+     "fields": [
+      {
+       "name": "center"
+      }
+     ]
+    }
+   },
+   "span": {
+    "scpi": "SP?",
+    "returns": {
+     "fields": [
+      {
+       "name": "span"
+      }
+     ]
+    }
+   },
+   "reference_level": {
+    "scpi": "RL?",
+    "returns": {
+     "fields": [
+      {
+       "name": "reference_level"
+      }
+     ]
+    }
+   },
+   "attenuation": {
+    "scpi": "AT?",
+    "returns": {
+     "fields": [
+      {
+       "name": "attenuation"
+      }
+     ]
+    }
+   },
+   "resolution_bandwidth": {
+    "scpi": "RB?",
+    "returns": {
+     "fields": [
+      {
+       "name": "resolution_bandwidth"
+      }
+     ]
+    }
+   },
+   "video_bandwidth": {
+    "scpi": "VB?",
+    "returns": {
+     "fields": [
+      {
+       "name": "video_bandwidth"
+      }
+     ]
+    }
+   },
+   "sweep_time": {
+    "scpi": "ST?",
+    "returns": {
+     "fields": [
+      {
+       "name": "sweep_time"
+      }
+     ]
+    }
+   },
+   "scale": {
+    "scpi": "LG?",
+    "returns": {
+     "fields": [
+      {
+       "name": "scale"
+      }
+     ]
+    }
+   },
+   "detector": {
+    "scpi": "DET?",
+    "returns": {
+     "fields": [
+      {
+       "name": "detector"
+      }
+     ]
+    }
+   },
+   "marker_frequency": {
+    "scpi": "MKF?",
+    "returns": {
+     "fields": [
+      {
+       "name": "marker_frequency"
+      }
+     ]
+    }
+   },
+   "marker_level": {
+    "scpi": "MKA?",
+    "returns": {
+     "fields": [
+      {
+       "name": "marker_level"
+      }
+     ]
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,109 @@
+{
+ "family": "Power",
+ "manufacturer": "HP / Agilent",
+ "models": [
+  "6030A",
+  "6031A",
+  "6032A",
+  "6033A",
+  "6035A",
+  "6038A"
+ ],
+ "instead": true,
+ "headed": true,
+ "notes": "The HP 603xA autoranging power supplies in their own language (ARPS), the one they start in, after the 603xA Operating Manual (5959-3342), table 3-7. Each answer starts with the name of its question. Each question is sent by itself. Queries only. Written from the manual; not tried on an instrument.",
+ "endpoints": {
+  "nab": {
+   "set_volts": {
+    "scpi": "VSET?",
+    "returns": {
+     "fields": [
+      {
+       "name": "set_volts"
+      }
+     ]
+    }
+   },
+   "set_amps": {
+    "scpi": "ISET?",
+    "returns": {
+     "fields": [
+      {
+       "name": "set_amps"
+      }
+     ]
+    }
+   },
+   "volts": {
+    "scpi": "VOUT?",
+    "returns": {
+     "fields": [
+      {
+       "name": "volts"
+      }
+     ]
+    }
+   },
+   "amps": {
+    "scpi": "IOUT?",
+    "returns": {
+     "fields": [
+      {
+       "name": "amps"
+      }
+     ]
+    }
+   },
+   "overvoltage": {
+    "scpi": "OVP?",
+    "returns": {
+     "fields": [
+      {
+       "name": "overvoltage"
+      }
+     ]
+    }
+   },
+   "output": {
+    "scpi": "OUT?",
+    "returns": {
+     "fields": [
+      {
+       "name": "output"
+      }
+     ]
+    }
+   },
+   "limit_volts": {
+    "scpi": "VMAX?",
+    "returns": {
+     "fields": [
+      {
+       "name": "limit_volts"
+      }
+     ]
+    }
+   },
+   "limit_amps": {
+    "scpi": "IMAX?",
+    "returns": {
+     "fields": [
+      {
+       "name": "limit_amps"
+      }
+     ]
+    }
+   },
+   "status": {
+    "scpi": "STS?",
+    "returns": {
+     "fields": [
+      {
+       "name": "status"
+      }
+     ]
+    }
+   }
+  }
+ }
+}

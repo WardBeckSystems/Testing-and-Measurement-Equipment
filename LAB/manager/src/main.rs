@@ -27,6 +27,7 @@ mod settings;
 mod simulated_bench;
 mod snapshot;
 mod instruments;
+mod names;
 mod network;
 mod own_tables;
 mod stacks;
@@ -184,12 +185,13 @@ fn answer(request: &mut Request) -> (u16, Value) {
                     (202, json!({ "asked": "scan" }))
                 }
                 [identifier, "set"] => set(identifier, request),
-                [identifier, verb @ ("query" | "nab" | "alias")] => {
+                [identifier, verb @ ("query" | "nab" | "alias" | "model")] => {
                     let mut command = String::new();
                     let read = std::io::Read::read_to_string(&mut std::io::Read::take(request.as_reader(), 256), &mut command);
                     match read.map_err(|error| error.to_string()).and_then(|_| match *verb {
                         "nab" => instruments::nab(identifier, &command),
                         "alias" => instruments::rename(identifier, &command),
+                        "model" => instruments::name_model(identifier, &command),
                         _ => instruments::query(identifier, &command),
                     }) {
                         Ok(answered) => (200, json!({ "answer": answered })),

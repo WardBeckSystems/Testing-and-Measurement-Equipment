@@ -1,0 +1,36 @@
+{
+ "family": "SMU",
+ "manufacturer": "Agilent / Keysight",
+ "models": [
+  "E5270B",
+  "E5260A",
+  "E5262A",
+  "E5263A"
+ ],
+ "instead": true,
+ "notes": "The E5270B measurement mainframe speaks FLEX, not SCPI. UNT? names the modules and LOP? their state. The spellings are those of the FLEX language of this maker; the E5270B guide itself could not be read, and they were not tried on an instrument.",
+ "endpoints": {
+  "nab": {
+   "modules": {
+    "scpi": "UNT?",
+    "returns": {
+     "fields": [
+      {
+       "name": "modules"
+      }
+     ]
+    }
+   },
+   "operation": {
+    "scpi": "LOP?",
+    "returns": {
+     "fields": [
+      {
+       "name": "operation"
+      }
+     ]
+    }
+   }
+  }
+ }
+}

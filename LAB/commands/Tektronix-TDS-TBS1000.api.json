@@ -1,0 +1,266 @@
+{
+ "family": "Oscilloscope",
+ "manufacturer": "Tektronix",
+ "models": [
+  "TDS2024C",
+  "TDS2022C",
+  "TDS2014C",
+  "TDS2012C",
+  "TDS2004C",
+  "TDS2002C",
+  "TDS2001C",
+  "TDS2024B",
+  "TBS1052B",
+  "TBS1072B",
+  "TBS1102B",
+  "TBS1152B",
+  "TBS1202B"
+ ],
+ "instead": true,
+ "headed": true,
+ "notes": "The Tektronix TDS2000C and TBS1000B oscilloscopes, after their Programmer Manual (077-0444). An answer may start with the name of its question. Each question is sent by itself. Queries only. Written from the manual; not tried on an instrument.",
+ "endpoints": {
+  "nab": {
+   "time_per_division": {
+    "scpi": "HORizontal:MAIn:SCAle?",
+    "returns": {
+     "fields": [
+      {
+       "name": "time_per_division"
+      }
+     ]
+    }
+   },
+   "horizontal_position": {
+    "scpi": "HORizontal:MAIn:POSition?",
+    "returns": {
+     "fields": [
+      {
+       "name": "horizontal_position"
+      }
+     ]
+    }
+   },
+   "trigger_type": {
+    "scpi": "TRIGger:MAIn:TYPe?",
+    "returns": {
+     "fields": [
+      {
+       "name": "trigger_type"
+      }
+     ]
+    }
+   },
+   "trigger_mode": {
+    "scpi": "TRIGger:MAIn:MODe?",
+    "returns": {
+     "fields": [
+      {
+       "name": "trigger_mode"
+      }
+     ]
+    }
+   },
+   "trigger_level": {
+    "scpi": "TRIGger:MAIn:LEVel?",
+    "returns": {
+     "fields": [
+      {
+       "name": "trigger_level"
+      }
+     ]
+    }
+   },
+   "trigger_state": {
+    "scpi": "TRIGger:STATE?",
+    "returns": {
+     "fields": [
+      {
+       "name": "trigger_state"
+      }
+     ]
+    }
+   },
+   "acquisition": {
+    "scpi": "ACQuire:STATE?",
+    "returns": {
+     "fields": [
+      {
+       "name": "acquisition"
+      }
+     ]
+    }
+   },
+   "acquisition_mode": {
+    "scpi": "ACQuire:MODe?",
+    "returns": {
+     "fields": [
+      {
+       "name": "acquisition_mode"
+      }
+     ]
+    }
+   },
+   "channel_1_scale": {
+    "scpi": "CH1:SCAle?",
+    "returns": {
+     "fields": [
+      {
+       "name": "scale"
+      }
+     ]
+    }
+   },
+   "channel_1_position": {
+    "scpi": "CH1:POSition?",
+    "returns": {
+     "fields": [
+      {
+       "name": "position"
+      }
+     ]
+    }
+   },
+   "channel_1_coupling": {
+    "scpi": "CH1:COUPling?",
+    "returns": {
+     "fields": [
+      {
+       "name": "coupling"
+      }
+     ]
+    }
+   },
+   "channel_1_shown": {
+    "scpi": "SELect:CH1?",
+    "returns": {
+     "fields": [
+      {
+       "name": "shown"
+      }
+     ]
+    }
+   },
+   "channel_2_scale": {
+    "scpi": "CH2:SCAle?",
+    "returns": {
+     "fields": [
+      {
+       "name": "scale"
+      }
+     ]
+    }
+   },
+   "channel_2_position": {
+    "scpi": "CH2:POSition?",
+    "returns": {
+     "fields": [
+      {
+       "name": "position"
+      }
+     ]
+    }
+   },
+   "channel_2_coupling": {
+    "scpi": "CH2:COUPling?",
+    "returns": {
+     "fields": [
+      {
+       "name": "coupling"
+      }
+     ]
+    }
+   },
+   "channel_2_shown": {
+    "scpi": "SELect:CH2?",
+    "returns": {
+     "fields": [
+      {
+       "name": "shown"
+      }
+     ]
+    }
+   },
+   "channel_3_scale": {
+    "scpi": "CH3:SCAle?",
+    "returns": {
+     "fields": [
+      {
+       "name": "scale"
+      }
+     ]
+    }
+   },
+   "channel_3_position": {
+    "scpi": "CH3:POSition?",
+    "returns": {
+     "fields": [
+      {
+       "name": "position"
+      }
+     ]
+    }
+   },
+   "channel_3_coupling": {
+    "scpi": "CH3:COUPling?",
+    "returns": {
+     "fields": [
+      {
+       "name": "coupling"
+      }
+     ]
+    }
+   },
+   "channel_3_shown": {
+    "scpi": "SELect:CH3?",
+    "returns": {
+     "fields": [
+      {
+       "name": "shown"
+      }
+     ]
+    }
+   },
+   "channel_4_scale": {
+    "scpi": "CH4:SCAle?",
+    "returns": {
+     "fields": [
+      {
+       "name": "scale"
+      }
+     ]
+    }
+   },
+   "channel_4_position": {
+    "scpi": "CH4:POSition?",
+    "returns": {
+     "fields": [
+      {
+       "name": "position"
+      }
+     ]
+    }
+   },
+   "channel_4_coupling": {
+    "scpi": "CH4:COUPling?",
+    "returns": {
+     "fields": [
+      {
+       "name": "coupling"
+      }
+     ]
+    }
+   },
+   "channel_4_shown": {
+    "scpi": "SELect:CH4?",
+    "returns": {
+     "fields": [
+      {
+       "name": "shown"
+      }
+     ]
+    }
+   }
+  }
+ }
+}

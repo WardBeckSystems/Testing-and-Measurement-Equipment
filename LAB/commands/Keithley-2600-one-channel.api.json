@@ -1,0 +1,98 @@
+{
+ "family": "SMU",
+ "manufacturer": "Keithley",
+ "models": [
+  "2601B",
+  "2611B",
+  "2635B",
+  "2601A",
+  "2611A",
+  "2635A"
+ ],
+ "instead": true,
+ "notes": "The Keithley Series 2600B source meters speak TSP (Test Script Processor), not SCPI, after the Series 2600B Reference Manual (2600BS-901-01). Nothing here switches an output. Written from the manual; not tried on an instrument.",
+ "endpoints": {
+  "nab": {
+   "a_source": {
+    "scpi": "print(smua.source.func)",
+    "returns": {
+     "fields": [
+      {
+       "name": "a_source"
+      }
+     ]
+    }
+   },
+   "a_set_volts": {
+    "scpi": "print(smua.source.levelv)",
+    "returns": {
+     "fields": [
+      {
+       "name": "a_set_volts"
+      }
+     ]
+    }
+   },
+   "a_set_amps": {
+    "scpi": "print(smua.source.leveli)",
+    "returns": {
+     "fields": [
+      {
+       "name": "a_set_amps"
+      }
+     ]
+    }
+   },
+   "a_limit_volts": {
+    "scpi": "print(smua.source.limitv)",
+    "returns": {
+     "fields": [
+      {
+       "name": "a_limit_volts"
+      }
+     ]
+    }
+   },
+   "a_limit_amps": {
+    "scpi": "print(smua.source.limiti)",
+    "returns": {
+     "fields": [
+      {
+       "name": "a_limit_amps"
+      }
+     ]
+    }
+   },
+   "a_output": {
+    "scpi": "print(smua.source.output)",
+    "returns": {
+     "fields": [
+      {
+       "name": "a_output"
+      }
+     ]
+    }
+   },
+   "a_volts": {
+    "scpi": "print(smua.measure.v())",
+    "returns": {
+     "fields": [
+      {
+       "name": "a_volts"
+      }
+     ]
+    }
+   },
+   "a_amps": {
+    "scpi": "print(smua.measure.i())",
+    "returns": {
+     "fields": [
+      {
+       "name": "a_amps"
+      }
+     ]
+    }
+   }
+  }
+ }
+}

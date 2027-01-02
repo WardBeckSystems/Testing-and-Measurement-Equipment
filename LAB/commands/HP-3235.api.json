@@ -1,0 +1,124 @@
+{
+ "family": "Router",
+ "manufacturer": "HP / Agilent",
+ "models": [
+  "3235",
+  "3235A"
+ ],
+ "instead": true,
+ "notes": "The HP 3235 switch and test unit, after its Programming Manual's command reference. ID? with a slot names the module in it. The state of one relay is asked by hand: CLOSE? and its number. Each question is sent by itself. Queries only. Written from the manual; not tried on an instrument.",
+ "endpoints": {
+  "nab": {
+   "mainframe": {
+    "scpi": "ID?",
+    "returns": {
+     "fields": [
+      {
+       "name": "mainframe"
+      }
+     ]
+    }
+   },
+   "slot_100": {
+    "scpi": "ID? 100",
+    "returns": {
+     "fields": [
+      {
+       "name": "slot_100"
+      }
+     ]
+    }
+   },
+   "slot_200": {
+    "scpi": "ID? 200",
+    "returns": {
+     "fields": [
+      {
+       "name": "slot_200"
+      }
+     ]
+    }
+   },
+   "slot_300": {
+    "scpi": "ID? 300",
+    "returns": {
+     "fields": [
+      {
+       "name": "slot_300"
+      }
+     ]
+    }
+   },
+   "slot_400": {
+    "scpi": "ID? 400",
+    "returns": {
+     "fields": [
+      {
+       "name": "slot_400"
+      }
+     ]
+    }
+   },
+   "slot_500": {
+    "scpi": "ID? 500",
+    "returns": {
+     "fields": [
+      {
+       "name": "slot_500"
+      }
+     ]
+    }
+   },
+   "slot_600": {
+    "scpi": "ID? 600",
+    "returns": {
+     "fields": [
+      {
+       "name": "slot_600"
+      }
+     ]
+    }
+   },
+   "slot_700": {
+    "scpi": "ID? 700",
+    "returns": {
+     "fields": [
+      {
+       "name": "slot_700"
+      }
+     ]
+    }
+   },
+   "slot_800": {
+    "scpi": "ID? 800",
+    "returns": {
+     "fields": [
+      {
+       "name": "slot_800"
+      }
+     ]
+    }
+   },
+   "slot_900": {
+    "scpi": "ID? 900",
+    "returns": {
+     "fields": [
+      {
+       "name": "slot_900"
+      }
+     ]
+    }
+   },
+   "fixture": {
+    "scpi": "FIXTURE?",
+    "returns": {
+     "fields": [
+      {
+       "name": "fixture"
+      }
+     ]
+    }
+   }
+  }
+ }
+}

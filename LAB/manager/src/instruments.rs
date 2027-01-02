@@ -70,10 +70,40 @@ fn shared() -> &'static Mutex<State> {
     })
 }
 
+/// The model of an instrument on a bus that answered no question of who it is.
+const NO_IDENTITY: &str = "NO IDENTITY";
+
+/// `instrument` with the model that a person named for it, when it cannot say one itself.
+fn named_by_hand(mut instrument: Value) -> Value {
+    if !["", NO_IDENTITY].contains(&instrument["model"].as_str().unwrap_or_default()) {
+        return instrument;
+    }
+    if let Some(model) = crate::names::by_hand(instrument["id"].as_str().unwrap_or_default()) {
+        instrument["model"] = json!(model);
+        instrument["named"] = json!(true);
+        // its silence about itself is no fault and no absence
+        if instrument["link"] == "gpib" {
+            instrument["missed"] = json!(0);
+            instrument.as_object_mut().expect("an instrument").remove("error");
+        }
+    }
+    instrument
+}
+
+/// Names the model of the instrument `identifier`, which cannot say it; an empty name forgets it.
+pub fn name_model(identifier: &str, model: &str) -> Result<String, String> {
+    let held = listed(identifier)?;
+    if held["named"] != true && !["", NO_IDENTITY].contains(&held["model"].as_str().unwrap_or_default()) {
+        return Err("this one says its model itself".to_owned());
+    }
+    crate::names::keep(identifier, model)
+}
+
 /// The last scan's instruments, and whether a scan runs now.
 pub fn state() -> Value {
     let state = shared().lock().expect("the instrument list");
-    json!({ "scanning": state.scanning, "scanned": state.scanned, "instruments": state.instruments })
+    let instruments: Vec<Value> = state.instruments.iter().cloned().map(named_by_hand).collect();
+    json!({ "scanning": state.scanning, "scanned": state.scanned, "instruments": instruments })
 }
 
 /// Marks each USB device that carries a serial line on which the last scan found an instrument.
@@ -190,7 +220,7 @@ pub(crate) fn address_entry(address: Address, identity: Result<String, String>, 
 pub(crate) fn identify(address: Address) -> Result<String, String> {
     let address = match address {
         // gpib.rs keeps the turns of the bus
-        Address::Gpib(place) => return crate::gpib::ask(place, "*IDN?", patience("*IDN?")),
+        Address::Gpib(place) => return crate::names::identity(|question| crate::gpib::ask(place, question, patience(question))),
         Address::Network(address) => address,
     };
     let turn = turn_of(&address.ip().to_string());
@@ -337,10 +367,11 @@ fn with_missed(before: &[Value], mut found: Vec<Value>) -> Vec<Value> {
 /// Asks the instrument `identifier` one query.
 pub fn query(identifier: &str, command: &str) -> Result<String, String> {
     let command = command.trim();
-    if !is_query(command) {
+    let model = model(identifier).unwrap_or_default();
+    if !is_query(command) && !crate::own_tables::holds(&model, command) {
         return Err("queries only: one command that has a ? and no ;".to_owned());
     }
-    send(identifier, command)
+    Ok(crate::own_tables::without_heads(&model, send(identifier, command)?))
 }
 
 /// Puts `instrument` in the list, in place of one of the same identifier: for the tests that pretend an instrument.
@@ -353,7 +384,7 @@ pub(crate) fn list_for_test(instrument: Value) {
 
 fn listed(identifier: &str) -> Result<Value, String> {
     let state = shared().lock().expect("the instrument list");
-    state.instruments.iter().find(|instrument| instrument["id"] == identifier).cloned().ok_or_else(|| "no such instrument: scan again".to_owned())
+    state.instruments.iter().find(|instrument| instrument["id"] == identifier).cloned().map(named_by_hand).ok_or_else(|| "no such instrument: scan again".to_owned())
 }
 
 /// The model of the instrument `identifier`.
@@ -371,7 +402,7 @@ pub fn nab(identifier: &str, name: &str) -> Result<String, String> {
     let group = groups(identifier)?.into_iter().find(|group| group["name"] == name.trim()).ok_or("no such group for this model")?;
     let messages = group["messages"].as_array().cloned().unwrap_or_default();
     let answers: Vec<String> = messages.iter().map(|message| send(identifier, message.as_str().unwrap_or_default())).collect::<Result<_, _>>()?;
-    Ok(answers.join(";"))
+    Ok(crate::own_tables::without_heads(&model(identifier)?, answers.join(";")))
 }
 
 /// The settings that wait or are under way, counted for each line. While a line has one, no reading starts on it: a setting
@@ -570,9 +601,7 @@ fn at_host(address: Ipv4Addr) -> Vec<Value> {
     if page.contains("E5810") {
         let mut found = vec![entry("Agilent,E5810,,", address, "gateway", 0, "", "LAN")];
         for device in bus_addresses(&web_page(address, "/html/instrumentspage.html?whichbutton=find&timeout=2")) {
-            let identity = ask_bus(address, &device, "*IDN?")
-                .or_else(|_| ask_bus(address, &device, "ID?").map(|model| format!(",{model},,")))
-                .unwrap_or_else(|_| ",NO IDENTITY,,".to_owned());
+            let identity = crate::names::identity(|question| ask_bus(address, &device, question)).unwrap_or_else(|_| format!(",{NO_IDENTITY},,"));
             found.push(entry(&identity, address, "vxi11", 0, &device, "GPIB"));
         }
         return found;

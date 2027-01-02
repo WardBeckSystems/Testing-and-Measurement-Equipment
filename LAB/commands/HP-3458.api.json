@@ -1,0 +1,123 @@
+{
+ "family": "DMM",
+ "manufacturer": "HP / Agilent / Keysight",
+ "models": [
+  "3458A"
+ ],
+ "instead": true,
+ "notes": "The 3458A multimeter: its own language, made before SCPI, after the 3458A User's Guide (03458-90014). TRIG SGL takes one reading and the meter sends it; it then waits for the next trigger. Written from the manual; not tried on an instrument.",
+ "endpoints": {
+  "nab": {
+   "reading": {
+    "scpi": "TRIG SGL",
+    "returns": {
+     "fields": [
+      {
+       "name": "reading"
+      }
+     ]
+    }
+   },
+   "function": {
+    "scpi": "FUNC?",
+    "returns": {
+     "fields": [
+      {
+       "name": "function"
+      }
+     ]
+    }
+   },
+   "range": {
+    "scpi": "RANGE?",
+    "returns": {
+     "fields": [
+      {
+       "name": "range"
+      }
+     ]
+    }
+   },
+   "automatic_range": {
+    "scpi": "ARANGE?",
+    "returns": {
+     "fields": [
+      {
+       "name": "automatic_range"
+      }
+     ]
+    }
+   },
+   "power_line_cycles": {
+    "scpi": "NPLC?",
+    "returns": {
+     "fields": [
+      {
+       "name": "power_line_cycles"
+      }
+     ]
+    }
+   },
+   "digits": {
+    "scpi": "NDIG?",
+    "returns": {
+     "fields": [
+      {
+       "name": "digits"
+      }
+     ]
+    }
+   },
+   "automatic_zero": {
+    "scpi": "AZERO?",
+    "returns": {
+     "fields": [
+      {
+       "name": "automatic_zero"
+      }
+     ]
+    }
+   },
+   "ac_bandwidth": {
+    "scpi": "ACBAND?",
+    "returns": {
+     "fields": [
+      {
+       "name": "ac_bandwidth"
+      }
+     ]
+    }
+   },
+   "trigger": {
+    "scpi": "TRIG?",
+    "returns": {
+     "fields": [
+      {
+       "name": "trigger"
+      }
+     ]
+    }
+   },
+   "temperature": {
+    "scpi": "TEMP?",
+    "returns": {
+     "fields": [
+      {
+       "name": "temperature"
+      }
+     ]
+    }
+   },
+   "line_frequency": {
+    "scpi": "LINE?",
+    "returns": {
+     "fields": [
+      {
+       "name": "line_frequency"
+      }
+     ]
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,26 @@
+{
+ "family": "Distortion",
+ "manufacturer": "HP",
+ "models": [
+  "8903B",
+  "8903A",
+  "8903E",
+  "HP8903B"
+ ],
+ "instead": true,
+ "notes": "The HP 8903 audio analyzers know no questions and cannot say who they are: name the model by hand. T3 (trigger with settling) takes one reading of the measurement that is selected, and the analyzer sends it. Not tried on an instrument.",
+ "endpoints": {
+  "nab": {
+   "reading": {
+    "scpi": "T3",
+    "returns": {
+     "fields": [
+      {
+       "name": "reading"
+      }
+     ]
+    }
+   }
+  }
+ }
+}

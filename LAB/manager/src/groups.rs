@@ -55,7 +55,7 @@ fn file_of(folder: &Path, model: &str) -> Option<PathBuf> {
 /// folder named after its repository (`APK.plugin.instruments.VISA.DMM`) gives the same word. A model that has only a
 /// table of this repository (own_tables.rs) has that table's family.
 pub fn family_of(model: &str) -> String {
-    let family = family_in(&folder(), &crate::own_tables::stands_for(model));
+    let family = family_in(&folder(), &crate::names::library_name(model));
     if family.is_empty() { crate::own_tables::family_of(model) } else { family }
 }
 
@@ -76,9 +76,18 @@ fn filled(message: &str, name: &str, values: &[&str]) -> Option<String> {
     Some(written)
 }
 
+/// Tells if one part of a message brings an answer: a question, or a reading of a language with no question marks, in
+/// the tables of this repository (own_tables.rs): `print(…)` of a Keithley 2600B, and the triggers of a 3458A and an 8903B.
+pub(crate) fn answers(part: &str) -> bool {
+    part.contains('?') || (part.starts_with("print(") && part.ends_with(')')) || TRIGGERED_READINGS.contains(&part)
+}
+
+/// The commands that take a reading and send it.
+pub(crate) const TRIGGERED_READINGS: [&str; 2] = ["TRIG SGL", "T3"];
+
 /// Tells if a message asks a question and starts neither a self-test nor a calibration.
 fn only_asks(message: &str) -> bool {
-    message.contains('?') && !message.split(';').any(|part| crate::instruments::acts(part.split_whitespace().next().unwrap_or_default()))
+    message.split(';').any(answers) && !message.split(';').any(|part| crate::instruments::acts(part.split_whitespace().next().unwrap_or_default()))
 }
 
 /// The message of one entry, its arguments filled.
@@ -128,9 +137,10 @@ fn may_ask(model: &str, group: &str) -> bool {
 
 /// The NAB groups of `model`, the biggest first: name, description, the messages to send, and the names of the values.
 /// The groups of this repository's own tables (own_tables.rs) follow those of the installed command file, but for a
-/// group the installed file already names.
+/// group the installed file already names. A table that stands instead of the installed file is asked alone.
 pub fn of_model(model: &str) -> Vec<Value> {
-    let read = file_of(&folder(), &crate::own_tables::stands_for(model)).and_then(|file| std::fs::read(file).ok());
+    let file = if crate::own_tables::stands_instead(model) { None } else { file_of(&folder(), &crate::names::library_name(model)) };
+    let read = file.and_then(|file| std::fs::read(file).ok());
     let installed = read.and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok()).map(|file| groups_in(&file)).unwrap_or_default();
     let mut groups = with_own(installed, crate::own_tables::tables_of(model));
     groups.retain(|group| may_ask(model, group["name"].as_str().unwrap_or_default()));

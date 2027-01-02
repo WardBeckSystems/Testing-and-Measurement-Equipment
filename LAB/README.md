@@ -48,6 +48,17 @@ models), the Rigol DL3000 loads, the Keysight E4980A, the Keysight EXG and MXG X
 Schwarz UPV. They were written from the manuals and were not tried on an instrument. The 33521A and 33522A take the
 command file of the 33521B and 33522B.
 
+An instrument seldom names itself as its folder does. `manager/src/names.rs` takes `MODEL 2400`, `HP8560A`, `E36312A` and
+`8960 Series 10 E5515C` to the folders `2400`, `8560A`, `E36300 Series` and `E5515C`. One that does not know `*IDN?` is asked
+`ID?`, `IDN?` and `ID`. One that cannot say its model at all (the HP 8903) is named by a person: `POST .../<id>/model`.
+
+Most command files hold the questions of their family, also for a model that speaks another language. A table in
+[commands](commands) with `"instead": true` takes the place of the installed file for those: the HP 8560, 8566, 8568 and
+8590 analyzers, the HP 3458A, 603xA, 8720, 8753, 3235 and 8903, the Keithley 2600B, the E5270B, the N6700 and the Tektronix
+oscilloscopes. `"headed": true` takes the name of the question off each answer. They were not tried on an instrument.
+
+These have no remote control at all, and no host can read them: the E3610A, E3615A, E3620A and E3630A supplies.
+
 [simulator](simulator) holds one pretended instrument for each bucket of the bench (identity and answers, by hand from
 the manuals). `cargo test` runs each through the host: identity, a whole snapshot, a steady snapshot, and that the
 steady one sends no command and starts no measurement. With `LAB_RECORD_SNAPSHOTS=<folder>` it writes each snapshot as
