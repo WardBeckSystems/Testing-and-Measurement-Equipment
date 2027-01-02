@@ -26,6 +26,7 @@ mod serial;
 mod simulated_bench;
 mod snapshot;
 mod instruments;
+mod network;
 mod own_tables;
 mod stacks;
 mod usbtmc;
@@ -183,6 +184,22 @@ fn answer(request: &mut Request) -> (u16, Value) {
                 _ => (404, json!({ "error": "no such address" })),
             }
         }
+        (Method::Get, ["api", "lab", "network"]) => (200, network::state()),
+        (Method::Post, ["api", "lab", "network", verb @ ("scan" | "stop")]) => {
+            if value_of(request, GUARD).is_none() {
+                return (403, json!({ "error": "the request header is missing" }));
+            }
+            if *verb == "stop" {
+                network::stop();
+                return (202, json!({ "asked": "stop" }));
+            }
+            let mut asked = String::new();
+            let read = std::io::Read::read_to_string(&mut std::io::Read::take(request.as_reader(), 2048), &mut asked);
+            match read.map_err(|error| error.to_string()).and_then(|_| network::start(&asked)) {
+                Ok(()) => (202, json!({ "asked": "scan" })),
+                Err(error) => (400, json!({ "error": error })),
+            }
+        }
         (Method::Options, _) => (200, json!({})),
         (Method::Get, ["api", "lab"]) => (200, docker::state()),
         (Method::Get, ["api", "lab", "stacks"]) => (200, json!({ "stacks": stacks::state() })),
@@ -253,6 +270,31 @@ mod tests {
         assert!(refused.starts_with("HTTP/1.1 400") && refused.contains("local network"), "{refused}");
         let unknown = post("none/forget", &guard, "");
         assert!(unknown.starts_with("HTTP/1.1 400") && unknown.contains("set by hand"), "{unknown}");
+    }
+
+    /// A network scan needs the header, and goes to no address outside the local networks.
+    #[test]
+    fn a_network_scan_needs_the_header_and_a_local_network() {
+        use std::io::{Read, Write};
+        use std::net::TcpStream;
+        let server = Server::http(("127.0.0.1", 0)).expect("a free port");
+        let address = server.server_addr().to_ip().expect("an address");
+        std::thread::spawn(move || listen(&server));
+        let ask = |method: &str, path: &str, guard: &str, body: &str| {
+            let mut stream = TcpStream::connect(address).expect("connect");
+            let length = body.len();
+            write!(stream, "{method} /api/lab/network{path} HTTP/1.1\r\nHost: 127.0.0.1\r\n{guard}Content-Length: {length}\r\nConnection: close\r\n\r\n{body}").expect("send");
+            let mut answer = String::new();
+            stream.read_to_string(&mut answer).expect("answered");
+            answer
+        };
+        let (guard, far) = (format!("{GUARD}: 1\r\n"), r#"{"addresses":"8.8.8.8","ports":"53"}"#);
+        assert!(ask("POST", "/scan", "", far).starts_with("HTTP/1.1 403"));
+        assert!(ask("POST", "/stop", "", "").starts_with("HTTP/1.1 403"));
+        let refused = ask("POST", "/scan", &guard, far);
+        assert!(refused.starts_with("HTTP/1.1 400") && refused.contains("local network"), "{refused}");
+        let state = ask("GET", "", "", "");
+        assert!(state.starts_with("HTTP/1.1 200") && state.contains("\"scanning\":false"), "{state}");
     }
 
     /// Both snapshots are asked for by their own address, with the header; neither reaches an instrument that is not listed.

@@ -16,6 +16,8 @@ In a clone that sits inside another Rust workspace, run cargo from outside it (`
 | `POST /api/lab/modules/<id or all>/start` and `/stop` (header `X-Lab-Manager: 1`) | runs or stops it |
 | `GET /api/lab/stacks`; `POST /api/lab/stacks/<name>/start` and `/stop` | the stacks of a `PODS/` folder beside `LAB/` (none in this repository); they may want settings, a broker or the host network: what docker says shows on the face |
 | `GET /api/lab/usb`, `/api/lab/ethernet`, `/api/lab/gpib` | what is plugged in |
+| `GET /api/lab/network` | the networks of this computer, and the last network scan: its progress, and the devices with their open ports |
+| `POST /api/lab/network/scan` (the header; body `{"addresses": "192.168.1.0/24", "ports": "22,80,5000-5010"}`) and `/stop` | scans a range of a local network; at most 4096 addresses, and 300000 connections |
 
 The instrument containers answer `/health` only: no instrument is driven yet.
 
