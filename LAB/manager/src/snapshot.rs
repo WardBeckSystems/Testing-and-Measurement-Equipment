@@ -36,6 +36,19 @@ pub fn state(identifier: &str) -> Value {
     json!({ "running": snapshot.running, "done": snapshot.done, "total": snapshot.total, "readings": snapshot.readings, "stopped": snapshot.stopped })
 }
 
+/// Puts `readings` (`{question, value}`, read back after a setting) in place of what the last snapshot has of the same
+/// questions.
+pub fn correct(identifier: &str, readings: &[Value]) {
+    let mut snapshots = all().lock().expect("the snapshots");
+    let Some(snapshot) = snapshots.get_mut(identifier) else { return };
+    let plain = |question: &Value| question.as_str().unwrap_or_default().trim_start_matches(':').to_ascii_uppercase();
+    for held in &mut snapshot.readings {
+        if let Some(fresh) = readings.iter().find(|reading| plain(&reading["question"]) == plain(&held["question"])) {
+            held["value"] = fresh["value"].clone();
+        }
+    }
+}
+
 /// The families whose MEASure questions only read: they leave the instrument's function as it is. In every other family
 /// (multimeters, source meters, counters) a MEASure or CONFigure message sets the instrument up anew, which puts test
 /// current into the probes for continuity or diode test.
@@ -284,6 +297,16 @@ mod tests {
         let steady = super::state("pressed");
         assert_eq!((steady["readings"][0]["value"].as_str(), steady["readings"][0]["held"].as_bool()), (Some("7"), Some(true)));
         assert_eq!((steady["readings"][1]["value"].as_str(), steady["readings"][1].get("held")), (Some("2"), None));
+    }
+
+    #[test]
+    fn what_was_set_shows_in_the_last_snapshot() {
+        let readings = vec![json!({ "question": ":CHANnel1:SCALe?", "value": "5" }), json!({ "question": "*STB?", "value": "0" })];
+        super::all().lock().expect("the snapshots").insert("set".to_owned(), super::Snapshot { readings, ..Default::default() });
+        super::correct("set", &[json!({ "question": "channel1:scale?", "value": "2" })]);
+        super::correct("never read", &[]);
+        let state = super::state("set");
+        assert_eq!((state["readings"][0]["value"].as_str(), state["readings"][1]["value"].as_str()), (Some("2"), Some("0")));
     }
 
     /// The state a reading of `count` groups leaves behind, with a fake instrument.

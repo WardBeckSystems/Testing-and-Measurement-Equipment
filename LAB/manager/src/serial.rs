@@ -7,7 +7,7 @@ use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::process::Command;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -65,11 +65,11 @@ impl Line {
     }
 }
 
-/// One conversation at a time on the serial lines. It holds each line asked before, still open, by its path. Why: after a
-/// port was closed for two or three seconds, a 34401A did not answer about one first question in four, and put
-/// `-410,"Query INTERRUPTED"` in its error queue; with the port held open it answered each one (measured on three
-/// meters on 2027-01-02).
-static LINES: Mutex<BTreeMap<String, File>> = Mutex::new(BTreeMap::new());
+/// Each line asked before, still open, by its path, with one conversation at a time on each: a slow meter keeps no other
+/// waiting. Why still open: after a port was closed for two or three seconds, a 34401A did not answer about one first
+/// question in four, and put `-410,"Query INTERRUPTED"` in its error queue; with the port held open it answered each one
+/// (measured on three meters on 2027-01-02).
+static LINES: Mutex<BTreeMap<String, Arc<Mutex<Option<File>>>>> = Mutex::new(BTreeMap::new());
 
 /// The serial ports of this computer, by their lasting names: (path, the number of the port behind it).
 pub fn ports() -> Vec<(String, u16)> {
@@ -107,7 +107,8 @@ fn set_line(path: &str) -> Result<File, String> {
     OpenOptions::new().read(true).write(true).custom_flags(NOT_OUR_TERMINAL).open(path).map_err(|error| error.to_string())
 }
 
-/// Reads one line, waiting `milliseconds` for it.
+/// Reads one line, waiting `milliseconds` for it; empty if its end did not come. Why not the part that came: a 34401A on
+/// 100 power line cycles sends one character, then measures for three seconds before it sends the rest.
 fn read_line(line: &mut impl Read, milliseconds: u64) -> String {
     let (mut answer, mut piece, last) = (Vec::new(), [0u8; 256], Instant::now() + Duration::from_millis(milliseconds));
     while !answer.ends_with(b"\n") && Instant::now() < last && answer.len() < 65536 {
@@ -117,30 +118,47 @@ fn read_line(line: &mut impl Read, milliseconds: u64) -> String {
             _ => thread::sleep(Duration::from_millis(50)),
         }
     }
+    if !answer.ends_with(b"\n") {
+        return String::new();
+    }
     String::from_utf8_lossy(&answer).trim().to_owned()
 }
 
 /// Asks `command` of the meter on `path`.
 pub fn ask(path: &str, command: &str, milliseconds: u64) -> Result<String, String> {
-    let mut lines = LINES.lock().map_err(|_| "the serial lines are not free")?;
-    let line = hold(&mut lines, path, set_line(path))?;
-    converse(line, command, milliseconds)
+    let place = LINES.lock().map_err(|_| "the serial lines are not free")?.entry(path.to_owned()).or_default().clone();
+    let mut place = place.lock().map_err(|_| "the serial line is not free")?;
+    let line = hold(&mut place, set_line(path))?;
+    let answer = converse(line, command, milliseconds);
+    if answer.is_err() {
+        // closed, so that what still comes of this answer is not taken for the next one
+        *place = None;
+    }
+    answer
 }
 
-/// Keeps the line just opened at `path` in place of the one held there, which closes only now, so that the port is never
-/// closed between two questions. A port that cannot be opened (its adapter was pulled out) is held no more.
-fn hold<'lines, Held>(lines: &'lines mut BTreeMap<String, Held>, path: &str, opened: Result<Held, String>) -> Result<&'lines mut Held, String> {
+/// Keeps the line just opened in place of the one held there, which closes only now, so that the port is never closed
+/// between two questions. A port that cannot be opened (its adapter was pulled out) is held no more.
+fn hold<Held>(place: &mut Option<Held>, opened: Result<Held, String>) -> Result<&mut Held, String> {
     // `opened` is open already, so the earlier one may close here
-    lines.remove(path);
-    Ok(lines.entry(path.to_owned()).or_insert(opened?))
+    *place = None;
+    Ok(place.insert(opened?))
 }
 
-/// One question over an open line: the meter to remote, the question, its answer, the meter back to its front panel.
+/// Ends the measurement a 34401A is in (its manual's "device clear" over a serial line), and its settings stay. Why: on
+/// 100 power line cycles a reading takes over three seconds, the next one starts by itself, and the meter answered none of
+/// four questions; with this before the question it answered eleven of eleven (measured on 2027-01-02).
+const END_MEASUREMENT: &[u8] = b"\x03";
+
+/// One question over an open line: the meter to remote, its measurement ended, the question, its answer, the meter back to
+/// its front panel.
 fn converse(line: &mut (impl Read + Write), command: &str, milliseconds: u64) -> Result<String, String> {
     fn say(line: &mut impl Write, words: &str) -> Result<(), String> {
         line.write_all(format!("{words}\n").as_bytes()).map_err(|error| error.to_string())
     }
     say(line, "SYST:REM")?;
+    thread::sleep(Duration::from_millis(100));
+    line.write_all(END_MEASUREMENT).map_err(|error| error.to_string())?;
     thread::sleep(Duration::from_millis(300));
     say(line, command)?;
     let answer = read_line(line, milliseconds);
@@ -288,14 +306,14 @@ mod tests {
 
     #[test]
     fn a_line_is_held_until_the_next_one_is_open_and_let_go_when_its_port_is_gone() {
-        let mut lines = std::collections::BTreeMap::new();
+        let mut place = None;
         let (first, second) = (std::sync::Arc::new(1), std::sync::Arc::new(2));
-        super::hold(&mut lines, PATH, Ok(first.clone())).expect("held");
+        super::hold(&mut place, Ok(first.clone())).expect("held");
         assert_eq!(std::sync::Arc::strong_count(&first), 2);
-        assert_eq!(super::hold(&mut lines, PATH, Ok(second.clone())).map(|line| **line), Ok(2));
+        assert_eq!(super::hold(&mut place, Ok(second.clone())).map(|line| **line), Ok(2));
         assert_eq!((std::sync::Arc::strong_count(&first), std::sync::Arc::strong_count(&second)), (1, 2));
-        assert_eq!(super::hold(&mut lines, PATH, Err("pulled out".to_owned())), Err("pulled out".to_owned()));
-        assert!(lines.is_empty());
+        assert_eq!(super::hold(&mut place, Err("pulled out".to_owned())), Err("pulled out".to_owned()));
+        assert!(place.is_none());
     }
 
     /// A meter that answers once it has been asked.
@@ -331,7 +349,7 @@ mod tests {
     fn the_meter_is_taken_to_remote_and_given_back() {
         let mut meter = Meter::default();
         assert_eq!(super::converse(&mut meter, "*IDN?", 500).as_deref(), Ok("HEWLETT-PACKARD,34401A,0,11-5-2"));
-        assert_eq!(meter.heard, b"SYST:REM\n*IDN?\nSYST:LOC\n");
+        assert_eq!(meter.heard, b"SYST:REM\n\x03*IDN?\nSYST:LOC\n");
         assert_eq!(super::converse(&mut Meter::default(), "VOLT?", 100), Err("no answer".to_owned()));
     }
 }

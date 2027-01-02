@@ -374,8 +374,65 @@ pub fn nab(identifier: &str, name: &str) -> Result<String, String> {
     Ok(answers.join(";"))
 }
 
+/// The settings that wait or are under way, counted for each line. While a line has one, no reading starts on it: a setting
+/// goes before any reading (the user, 2027-01-02), and the readings go on after it.
+static SETTINGS: Mutex<BTreeMap<String, usize>> = Mutex::new(BTreeMap::new());
+
+/// The line an instrument shares with those that must wait for it: a bus with all on it, else its own.
+fn line_name(instrument: &Value) -> String {
+    let link = instrument["link"].as_str().unwrap_or_default();
+    match link {
+        "vxi11" | "gpib" => link.to_owned(),
+        _ => instrument["id"].as_str().unwrap_or_default().to_owned(),
+    }
+}
+
+/// Holds the readings of its line back for as long as it lives, also when its thread stops by a panic.
+struct Setting(String);
+
+impl Setting {
+    fn begin(instrument: &Value) -> Setting {
+        let line = line_name(instrument);
+        *SETTINGS.lock().expect("the settings").entry(line.clone()).or_default() += 1;
+        Setting(line)
+    }
+}
+
+impl Drop for Setting {
+    fn drop(&mut self) {
+        let mut settings = SETTINGS.lock().expect("the settings");
+        let left = settings.get(&self.0).map_or(0, |count| count.saturating_sub(1));
+        if left == 0 {
+            settings.remove(&self.0);
+        } else {
+            settings.insert(self.0.clone(), left);
+        }
+    }
+}
+
+/// Waits until no setting waits or is under way on the line of `instrument`.
+fn let_settings_pass(instrument: &Value) {
+    let line = line_name(instrument);
+    while SETTINGS.lock().expect("the settings").contains_key(&line) {
+        thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// Sets on the instrument `identifier` what `request` names (settings.rs), before any reading that waits, and gives what
+/// the instrument then answers of it. The last snapshot shows it too.
+pub fn set(identifier: &str, request: &Value) -> Result<Vec<Value>, String> {
+    let instrument = listed(identifier)?;
+    let _setting = Setting::begin(&instrument);
+    let mut ask = |command: &str| send_to(&instrument, command, crate::usbtmc::node, crate::usbtmc::plugged);
+    let readings = crate::settings::apply(instrument["model"].as_str().unwrap_or_default(), request, &mut ask)?;
+    crate::snapshot::correct(identifier, &readings);
+    Ok(readings)
+}
+
 fn send(identifier: &str, command: &str) -> Result<String, String> {
-    send_to(&listed(identifier)?, command, crate::usbtmc::node, crate::usbtmc::plugged)
+    let instrument = listed(identifier)?;
+    let_settings_pass(&instrument);
+    send_to(&instrument, command, crate::usbtmc::node, crate::usbtmc::plugged)
 }
 
 /// Sends `command` over the link of `instrument`; `node` gives the file of the instrument at a USB port, and `plugged`
@@ -383,7 +440,7 @@ fn send(identifier: &str, command: &str) -> Result<String, String> {
 fn send_to(instrument: &Value, command: &str, node: impl Fn(&str) -> Option<PathBuf>, plugged: impl Fn(&str) -> Option<String>) -> Result<String, String> {
     if instrument["link"] == "serial" {
         let text = |name: &str| instrument[name].as_str().unwrap_or_default().to_owned();
-        return crate::serial::ask(&text("device"), command, patience(command));
+        return crate::serial::ask(&text("device"), command, SERIAL_PATIENCE + patience(command));
     }
     if instrument["link"] == "usb" {
         let port = usb_port(instrument["id"].as_str().unwrap_or_default()).ok_or(NO_USB_FILE)?;
@@ -557,7 +614,7 @@ fn on_serial() -> Vec<Value> {
     crate::serial::ports()
         .into_iter()
         .filter_map(|(path, number)| {
-            let identity = crate::serial::ask(&path, "*IDN?", 2500).ok().filter(|identity| identity.split(',').count() >= 3)?;
+            let identity = crate::serial::ask(&path, "*IDN?", SERIAL_PATIENCE + 2500).ok().filter(|identity| identity.split(',').count() >= 3)?;
             let [maker, model, serial, firmware] = identity_parts(&identity);
             let name: String = path.rsplit('/').next().unwrap_or_default().chars().map(|character| if character.is_ascii_alphanumeric() { character } else { '-' }).collect();
             Some(json!({ "id": format!("serial-{name}"), "maker": maker, "model": model, "serial": serial, "firmware": firmware, "host": "",
@@ -613,6 +670,10 @@ fn connect(address: Ipv4Addr, port: u16, milliseconds: u64) -> Result<TcpStream,
     let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
     Ok(stream)
 }
+
+/// How much longer than the others an instrument on a serial line is waited for, in milliseconds: a 34401A on 100 power
+/// line cycles finishes a reading before its answer (3.3 seconds, measured on 2027-01-02).
+const SERIAL_PATIENCE: u64 = 3000;
 
 /// How long to wait for the answer of `command`, in milliseconds.
 fn patience(command: &str) -> u64 {
@@ -1119,6 +1180,20 @@ mod tests {
         assert_eq!((found[0]["id"].as_str(), found[0]["model"].as_str()), (Some("usb-3-1"), Some("33220A")));
         assert!(std::fs::read(&file).expect("the file").starts_with(b"*IDN?\n"));
         std::fs::remove_file(file).expect("removed");
+    }
+
+    #[test]
+    fn a_reading_waits_for_the_settings_of_its_line_only() {
+        use serde_json::json;
+        let (meter, scope, bus_neighbour) = (json!({ "id": "meter", "link": "serial" }), json!({ "id": "scope", "link": "vxi11" }), json!({ "id": "other", "link": "vxi11" }));
+        let (first, second) = (super::Setting::begin(&scope), super::Setting::begin(&scope));
+        super::let_settings_pass(&meter);
+        let waiting = std::thread::spawn(move || super::let_settings_pass(&bus_neighbour));
+        drop(first);
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        assert!(!waiting.is_finished());
+        drop(second);
+        waiting.join().expect("the reading goes on");
     }
 
     #[test]

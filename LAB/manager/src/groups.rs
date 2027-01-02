@@ -88,9 +88,10 @@ fn message_of(name: &str, entry: &Value) -> Option<String> {
 }
 
 /// The models whose USB (Universal Serial Bus) link hangs, until the instrument is switched off and on, after a question
-/// that it does not know: only the groups named here are offered or asked. An Agilent N9340B hung on 2027-01-02 at the group
-/// after these two (`BWIDth:INTegration?`), and no clearing of the link or reset of the port brought it back.
-const ASK_ONLY: [(&str, &[&str]); 1] = [("N9340B", &["Attenuation", "Frequency_settings"])];
+/// that it does not know: only the groups named here are offered or asked. An Agilent N9340B hung on 2027-01-02 at
+/// `BWIDth:INTegration?`, and no clearing of the link or reset of the port brought it back. Every question of the groups here
+/// is in its Programmer's Guide (N9340-90010), and was asked of that instrument the same day.
+const ASK_ONLY: [(&str, &[&str]); 1] = [("N9340B", &["Attenuation", "Frequency_settings", "Get_Scale_Pdivision", "Reference_Level", "bandwidth_settings", "marker_all", "trace_data_all", "trace_settings"])];
 
 /// The groups of a model's command file that the model does not answer: they are not offered or asked. Each one cost the
 /// three seconds of its silence and left an error and `-420,"Query UNTERMINATED"` in the instrument's error queue, at

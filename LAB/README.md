@@ -24,7 +24,12 @@ The instrument containers answer `/health` only: no instrument is driven yet.
 ## Instruments
 
 `SCAN` in `LAB MANAGER` searches the local network (port 5025, 5555, VXI-11), an Agilent E5810 LAN/GPIB gateway and USB.
-Each instrument gets its own bucket. Queries only (ending in `?`): nothing changes a setting.
+Each instrument gets its own bucket. A reading only asks (a question ending in `?`). A setting goes through
+`POST /api/lab/instruments/<id>/set` (header `X-Lab-Manager: 1`): `{"control","key"}`, `{"control","value"}` or
+`{"control","steps"}`. What is sent is only ever a message of `commands/panel-settings.json`, with at most one number in
+it, inside its limits; the answer is what the instrument then says of the setting. `GET …/<id>/controls` lists what an
+instrument takes: 54641D, N9340B, 34401A, 4263A, 33220A and 33210A have a table, every other model takes nothing. A
+setting goes before any reading that waits, and the readings go on after it.
 
 A snapshot (`GET` and `POST /api/lab/instruments/<id>/snapshot`) only reads: it leaves out the groups that clear what
 they report (`*ESR?`, the error queue, the event registers) and those that trigger a measurement. When 15 groups in a row

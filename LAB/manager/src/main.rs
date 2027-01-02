@@ -22,6 +22,7 @@ mod groups;
 mod hardware;
 mod puck;
 mod serial;
+mod settings;
 #[cfg(test)]
 mod simulated_bench;
 mod snapshot;
@@ -133,6 +134,15 @@ fn serve(mut request: Request) {
     let _ = request.respond(response);
 }
 
+/// Sets on the instrument `identifier` what the body names: `{"control","key"}`, `{"control","value"}` or `{"control","steps"}`.
+fn set(identifier: &str, request: &mut Request) -> (u16, Value) {
+    let asked: Result<Value, String> = serde_json::from_reader(std::io::Read::take(request.as_reader(), 512)).map_err(|error| error.to_string());
+    match asked.and_then(|asked| instruments::set(identifier, &asked)) {
+        Ok(readings) => (200, json!({ "readings": readings })),
+        Err(error) => (400, json!({ "error": error })),
+    }
+}
+
 fn answer(request: &mut Request) -> (u16, Value) {
     let path = request.url().split('?').next().unwrap_or_default().trim_end_matches('/').to_owned();
     let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
@@ -141,6 +151,10 @@ fn answer(request: &mut Request) -> (u16, Value) {
         (Method::Get, ["api", "lab", "instruments", identifier, "snapshot"]) => (200, snapshot::state(identifier)),
         (Method::Get, ["api", "lab", "instruments", identifier, "groups"]) => match instruments::groups(identifier) {
             Ok(groups) => (200, json!({ "groups": groups })),
+            Err(error) => (404, json!({ "error": error })),
+        },
+        (Method::Get, ["api", "lab", "instruments", identifier, "controls"]) => match instruments::model(identifier) {
+            Ok(model) => (200, json!({ "controls": settings::offered(&model) })),
             Err(error) => (404, json!({ "error": error })),
         },
         (Method::Post, ["api", "lab", "instruments", rest @ ..]) => {
@@ -169,6 +183,7 @@ fn answer(request: &mut Request) -> (u16, Value) {
                     instruments::scan();
                     (202, json!({ "asked": "scan" }))
                 }
+                [identifier, "set"] => set(identifier, request),
                 [identifier, verb @ ("query" | "nab" | "alias")] => {
                     let mut command = String::new();
                     let read = std::io::Read::read_to_string(&mut std::io::Read::take(request.as_reader(), 256), &mut command);

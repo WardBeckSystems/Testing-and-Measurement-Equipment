@@ -1,0 +1,1034 @@
+{
+ "notes": "What each key and knob of a front panel on the LAB TEST BENCH sends to the instrument, by model. Nothing else can be set. A control is named MODULE/GROUP, and MODULE/GROUP/KNOB for a knob, as web/lab-panel-tables.ts of Lab-Bench.WBSps.ca names it. See LAB/README.md.",
+ "tables": [
+  {
+   "models": [
+    "54641D"
+   ],
+   "controls": {
+    "VERTICAL 1-2/CH 1/VOLTS / DIV": {
+     "set": ":CHANnel1:SCALe {value}",
+     "ask": ":CHANnel1:SCALe?",
+     "minimum": 0.001,
+     "maximum": 5000,
+     "step": "1-2-5",
+     "unit": "V"
+    },
+    "VERTICAL 1-2/CH 1/POSITION": {
+     "set": ":CHANnel1:OFFSet {value}",
+     "ask": ":CHANnel1:OFFSet?",
+     "minimum": -50000,
+     "maximum": 50000,
+     "step": {
+      "share": 0.1,
+      "of": ":CHANnel1:SCALe?"
+     },
+     "unit": "V"
+    },
+    "VERTICAL 1-2/CH 2/VOLTS / DIV": {
+     "set": ":CHANnel2:SCALe {value}",
+     "ask": ":CHANnel2:SCALe?",
+     "minimum": 0.001,
+     "maximum": 5000,
+     "step": "1-2-5",
+     "unit": "V"
+    },
+    "VERTICAL 1-2/CH 2/POSITION": {
+     "set": ":CHANnel2:OFFSet {value}",
+     "ask": ":CHANnel2:OFFSet?",
+     "minimum": -50000,
+     "maximum": 50000,
+     "step": {
+      "share": 0.1,
+      "of": ":CHANnel2:SCALe?"
+     },
+     "unit": "V"
+    },
+    "VERTICAL 1-2/COUPLING": {
+     "ask": ":CHANnel1:COUPling?;:CHANnel2:COUPling?",
+     "keys": {
+      "DC": ":CHANnel1:COUPling DC;:CHANnel2:COUPling DC",
+      "AC": ":CHANnel1:COUPling AC;:CHANnel2:COUPling AC"
+     }
+    },
+    "VERTICAL 3-4/MATH": {
+     "ask": ":FUNCtion:DISPlay?;:FUNCtion:OPERation?",
+     "keys": {
+      "OFF": ":FUNCtion:DISPlay OFF",
+      "A−B": ":FUNCtion:OPERation SUBTract;:FUNCtion:DISPlay ON",
+      "FFT": ":FUNCtion:OPERation FFT;:FUNCtion:DISPlay ON"
+     }
+    },
+    "HORIZONTAL/TIME BASE/TIME / DIV": {
+     "set": ":TIMebase:SCALe {value}",
+     "ask": ":TIMebase:SCALe?",
+     "minimum": 5e-09,
+     "maximum": 50,
+     "step": "1-2-5",
+     "unit": "s"
+    },
+    "HORIZONTAL/TIME BASE/DELAY": {
+     "set": ":TIMebase:POSition {value}",
+     "ask": ":TIMebase:POSition?",
+     "minimum": -500,
+     "maximum": 500,
+     "step": {
+      "share": 0.1,
+      "of": ":TIMebase:SCALe?"
+     },
+     "unit": "s"
+    },
+    "HORIZONTAL/MODE": {
+     "ask": ":TIMebase:MODE?",
+     "keys": {
+      "Y-T": ":TIMebase:MODE MAIN",
+      "X-Y": ":TIMebase:MODE XY",
+      "ROLL": ":TIMebase:MODE ROLL",
+      "ZOOM": ":TIMebase:MODE WINDow"
+     }
+    },
+    "TRIGGER/LEVEL/LEVEL": {
+     "set": ":TRIGger:EDGE:LEVel {value}",
+     "ask": ":TRIGger:EDGE:LEVel?",
+     "minimum": -50000,
+     "maximum": 50000,
+     "step": {
+      "share": 0.1,
+      "of": ":CHANnel1:SCALe?"
+     },
+     "unit": "V"
+    },
+    "TRIGGER/TYPE": {
+     "ask": ":TRIGger:MODE?",
+     "keys": {
+      "EDGE": ":TRIGger:MODE EDGE",
+      "PULSE": ":TRIGger:MODE GLITch",
+      "VIDEO": ":TRIGger:MODE TV",
+      "SERIAL": ":TRIGger:MODE IIC"
+     }
+    },
+    "TRIGGER/SWEEP": {
+     "ask": ":TRIGger:SWEep?",
+     "keys": {
+      "AUTO": ":TRIGger:SWEep AUTO;:RUN",
+      "NORMAL": ":TRIGger:SWEep NORMal;:RUN",
+      "SINGLE": ":SINGle"
+     }
+    },
+    "ACQUIRE/RUN": {
+     "ask": ":TRIGger:SWEep?",
+     "keys": {
+      "RUN": ":RUN",
+      "STOP": ":STOP"
+     }
+    },
+    "ACQUIRE/MEASURE": {
+     "keys": {
+      "V PP": {
+       "send": ":MEASure:SOURce CHANnel1;:MEASure:VPP",
+       "ask": ":MEASure:VPP?"
+      },
+      "V RMS": {
+       "send": ":MEASure:SOURce CHANnel1;:MEASure:VRMS",
+       "ask": ":MEASure:VRMS?"
+      },
+      "FREQ": {
+       "send": ":MEASure:SOURce CHANnel1;:MEASure:FREQuency",
+       "ask": ":MEASure:FREQuency?"
+      },
+      "RISE": {
+       "send": ":MEASure:SOURce CHANnel1;:MEASure:RISetime",
+       "ask": ":MEASure:RISetime?"
+      }
+     }
+    },
+    "ACQUIRE/CURSORS": {
+     "ask": ":MARKer:MODE?",
+     "keys": {
+      "OFF": ":MARKer:MODE OFF",
+      "VOLTS": ":MARKer:MODE MANual",
+      "TIME": ":MARKer:MODE MEASurement"
+     }
+    }
+   }
+  },
+  {
+   "models": [
+    "N9340B"
+   ],
+   "controls": {
+    "FREQUENCY/TUNE/CENTER": {
+     "set": ":FREQuency:CENTer {value}",
+     "ask": ":FREQuency:CENTer?;:FREQuency:SPAN?;:FREQuency:STARt?;:FREQuency:STOP?",
+     "minimum": 0,
+     "maximum": 3000000000.0,
+     "step": {
+      "share": 0.1,
+      "of": ":FREQuency:SPAN?"
+     },
+     "unit": "Hz",
+     "now": ":FREQuency:CENTer?"
+    },
+    "FREQUENCY/TUNE/SPAN": {
+     "set": ":FREQuency:SPAN {value}",
+     "ask": ":FREQuency:CENTer?;:FREQuency:SPAN?;:FREQuency:STARt?;:FREQuency:STOP?",
+     "minimum": 1000,
+     "maximum": 3000000000.0,
+     "step": "1-2-5",
+     "unit": "Hz",
+     "now": ":FREQuency:SPAN?"
+    },
+    "FREQUENCY/SET": {
+     "keys": {
+      "CENTER": {
+       "set": ":FREQuency:CENTer {value}",
+       "ask": ":FREQuency:CENTer?;:FREQuency:SPAN?;:FREQuency:STARt?;:FREQuency:STOP?",
+       "minimum": 0,
+       "maximum": 3000000000.0,
+       "step": {
+        "share": 0.1,
+        "of": ":FREQuency:SPAN?"
+       },
+       "unit": "Hz",
+       "now": ":FREQuency:CENTer?"
+      },
+      "SPAN": {
+       "set": ":FREQuency:SPAN {value}",
+       "ask": ":FREQuency:CENTer?;:FREQuency:SPAN?;:FREQuency:STARt?;:FREQuency:STOP?",
+       "minimum": 1000,
+       "maximum": 3000000000.0,
+       "step": "1-2-5",
+       "unit": "Hz",
+       "now": ":FREQuency:SPAN?"
+      },
+      "START": {
+       "set": ":FREQuency:STARt {value}",
+       "ask": ":FREQuency:CENTer?;:FREQuency:SPAN?;:FREQuency:STARt?;:FREQuency:STOP?",
+       "minimum": 0,
+       "maximum": 3000000000.0,
+       "step": {
+        "share": 0.1,
+        "of": ":FREQuency:SPAN?"
+       },
+       "unit": "Hz",
+       "now": ":FREQuency:STARt?"
+      },
+      "STOP": {
+       "set": ":FREQuency:STOP {value}",
+       "ask": ":FREQuency:CENTer?;:FREQuency:SPAN?;:FREQuency:STARt?;:FREQuency:STOP?",
+       "minimum": 0,
+       "maximum": 3000000000.0,
+       "step": {
+        "share": 0.1,
+        "of": ":FREQuency:SPAN?"
+       },
+       "unit": "Hz",
+       "now": ":FREQuency:STOP?"
+      }
+     }
+    },
+    "AMPLITUDE/LEVEL/REFERENCE": {
+     "set": ":DISPlay:WINDow:TRACe:Y:RLEVel {value}",
+     "ask": ":DISPlay:WINDow:TRACe:Y:RLEVel?",
+     "minimum": -120,
+     "maximum": 30,
+     "step": {
+      "by": 1
+     },
+     "unit": "dBm"
+    },
+    "AMPLITUDE/LEVEL/ATTEN": {
+     "set": ":POWer:RF:ATTenuation {value}",
+     "ask": ":POWer:RF:ATTenuation?",
+     "minimum": 0,
+     "maximum": 50,
+     "step": {
+      "by": 5
+     },
+     "unit": "dB"
+    },
+    "AMPLITUDE/SCALE": {
+     "ask": ":DISPlay:WINDow:TRACe:Y:PDIVision?",
+     "keys": {
+      "10 dB": ":DISPlay:WINDow:TRACe:Y:PDIVision 10",
+      "5 dB": ":DISPlay:WINDow:TRACe:Y:PDIVision 5",
+      "2 dB": ":DISPlay:WINDow:TRACe:Y:PDIVision 2",
+      "1 dB": ":DISPlay:WINDow:TRACe:Y:PDIVision 1"
+     }
+    },
+    "BANDWIDTH/FILTERS/RBW": {
+     "set": ":SENSe:BANDwidth:RESolution {value}",
+     "ask": ":SENSe:BANDwidth:RESolution?",
+     "minimum": 30,
+     "maximum": 1000000.0,
+     "step": "1-3-10",
+     "unit": "Hz"
+    },
+    "BANDWIDTH/FILTERS/VBW": {
+     "set": ":SENSe:BANDwidth:VIDeo {value}",
+     "ask": ":SENSe:BANDwidth:VIDeo?",
+     "minimum": 3,
+     "maximum": 3000000.0,
+     "step": "1-3-10",
+     "unit": "Hz"
+    },
+    "BANDWIDTH/TRACE": {
+     "ask": ":TRACe1:MODE?;:SENSe:AVERage:TRACe1:STATe?",
+     "keys": {
+      "CLEAR": ":SENSe:AVERage:TRACe1:STATe OFF;:TRACe1:MODE WRITe",
+      "MAX HOLD": ":SENSe:AVERage:TRACe1:STATe OFF;:TRACe1:MODE MAXHold",
+      "MIN HOLD": ":SENSe:AVERage:TRACe1:STATe OFF;:TRACe1:MODE MINHold",
+      "AVERAGE": ":TRACe1:MODE WRITe;:SENSe:AVERage:TRACe1:STATe ON"
+     }
+    },
+    "MARKER/MARKER": {
+     "ask": ":CALCulate:MARKer1:MODE?;:CALCulate:MARKer1:X?;:CALCulate:MARKer1:Y?",
+     "keys": {
+      "NORMAL": ":CALCulate:MARKer1:MODE POSition",
+      "DELTA": ":CALCulate:MARKer1:MODE DELTa",
+      "PEAK": ":CALCulate:MARKer1:STATe ON;:CALCulate:MARKer1:MAXimum",
+      "OFF": ":CALCulate:MARKer1:MODE OFF"
+     }
+    },
+    "MARKER/SWEEP": {
+     "ask": ":INITiate:CONTinuous?",
+     "keys": {
+      "CONTINUOUS": ":INITiate:CONTinuous ON",
+      "SINGLE": ":INITiate:CONTinuous OFF;:INITiate:IMMediate"
+     }
+    }
+   }
+  },
+  {
+   "models": [
+    "34401A"
+   ],
+   "controls": {
+    "VOLTS AMPS/FUNCTION": {
+     "ask": "FUNCtion?",
+     "keys": {
+      "DC V": "FUNCtion \"VOLT:DC\"",
+      "AC V": "FUNCtion \"VOLT:AC\"",
+      "DC A": "FUNCtion \"CURR:DC\"",
+      "AC A": "FUNCtion \"CURR:AC\""
+     }
+    },
+    "OHMS/FUNCTION": {
+     "ask": "FUNCtion?",
+     "keys": {
+      "Ω 2W": "FUNCtion \"RES\"",
+      "Ω 4W": "FUNCtion \"FRES\"",
+      "CONT": "FUNCtion \"CONT\"",
+      "DIODE": "FUNCtion \"DIOD\""
+     }
+    },
+    "MORE/FUNCTION": {
+     "ask": "FUNCtion?",
+     "keys": {
+      "FREQ": "FUNCtion \"FREQ\"",
+      "PERIOD": "FUNCtion \"PER\""
+     }
+    },
+    "MORE/LEVEL": {
+     "ask": ":CALCulate:FUNCtion?;:CALCulate:STATe?",
+     "keys": {
+      "dB": "CALCulate:FUNCtion DB;:CALCulate:STATe ON",
+      "dBm": "CALCulate:FUNCtion DBM;:CALCulate:STATe ON"
+     }
+    },
+    "RANGE/RANGE": {
+     "keys": {
+      "AUTO": {
+       "by": "FUNCtion?",
+       "words": {
+        "VOLT:AC": {
+         "send": "VOLTage:AC:RANGe:AUTO ON",
+         "ask": "VOLTage:AC:RANGe:AUTO?"
+        },
+        "VOLT": {
+         "send": "VOLTage:DC:RANGe:AUTO ON",
+         "ask": "VOLTage:DC:RANGe:AUTO?"
+        },
+        "CURR:AC": {
+         "send": "CURRent:AC:RANGe:AUTO ON",
+         "ask": "CURRent:AC:RANGe:AUTO?"
+        },
+        "CURR": {
+         "send": "CURRent:DC:RANGe:AUTO ON",
+         "ask": "CURRent:DC:RANGe:AUTO?"
+        },
+        "RES": {
+         "send": "RESistance:RANGe:AUTO ON",
+         "ask": "RESistance:RANGe:AUTO?"
+        },
+        "FRES": {
+         "send": "FRESistance:RANGe:AUTO ON",
+         "ask": "FRESistance:RANGe:AUTO?"
+        },
+        "FREQ": {
+         "send": "FREQuency:VOLTage:RANGe:AUTO ON",
+         "ask": "FREQuency:VOLTage:RANGe:AUTO?"
+        },
+        "PER": {
+         "send": "PERiod:VOLTage:RANGe:AUTO ON",
+         "ask": "PERiod:VOLTage:RANGe:AUTO?"
+        }
+       }
+      },
+      "UP": {
+       "by": "FUNCtion?",
+       "words": {
+        "VOLT:AC": {
+         "set": "VOLTage:AC:RANGe {value}",
+         "ask": "VOLTage:AC:RANGe?",
+         "values": [
+          0.1,
+          1,
+          10,
+          100,
+          750
+         ],
+         "move": 1
+        },
+        "VOLT": {
+         "set": "VOLTage:DC:RANGe {value}",
+         "ask": "VOLTage:DC:RANGe?",
+         "values": [
+          0.1,
+          1,
+          10,
+          100,
+          1000
+         ],
+         "move": 1
+        },
+        "CURR:AC": {
+         "set": "CURRent:AC:RANGe {value}",
+         "ask": "CURRent:AC:RANGe?",
+         "values": [
+          1,
+          3
+         ],
+         "move": 1
+        },
+        "CURR": {
+         "set": "CURRent:DC:RANGe {value}",
+         "ask": "CURRent:DC:RANGe?",
+         "values": [
+          0.01,
+          0.1,
+          1,
+          3
+         ],
+         "move": 1
+        },
+        "RES": {
+         "set": "RESistance:RANGe {value}",
+         "ask": "RESistance:RANGe?",
+         "values": [
+          100.0,
+          1000.0,
+          10000.0,
+          100000.0,
+          1000000.0,
+          10000000.0,
+          100000000.0
+         ],
+         "move": 1
+        },
+        "FRES": {
+         "set": "FRESistance:RANGe {value}",
+         "ask": "FRESistance:RANGe?",
+         "values": [
+          100.0,
+          1000.0,
+          10000.0,
+          100000.0,
+          1000000.0,
+          10000000.0,
+          100000000.0
+         ],
+         "move": 1
+        },
+        "FREQ": {
+         "set": "FREQuency:VOLTage:RANGe {value}",
+         "ask": "FREQuency:VOLTage:RANGe?",
+         "values": [
+          0.1,
+          1,
+          10,
+          100,
+          750
+         ],
+         "move": 1
+        },
+        "PER": {
+         "set": "PERiod:VOLTage:RANGe {value}",
+         "ask": "PERiod:VOLTage:RANGe?",
+         "values": [
+          0.1,
+          1,
+          10,
+          100,
+          750
+         ],
+         "move": 1
+        }
+       }
+      },
+      "DOWN": {
+       "by": "FUNCtion?",
+       "words": {
+        "VOLT:AC": {
+         "set": "VOLTage:AC:RANGe {value}",
+         "ask": "VOLTage:AC:RANGe?",
+         "values": [
+          0.1,
+          1,
+          10,
+          100,
+          750
+         ],
+         "move": -1
+        },
+        "VOLT": {
+         "set": "VOLTage:DC:RANGe {value}",
+         "ask": "VOLTage:DC:RANGe?",
+         "values": [
+          0.1,
+          1,
+          10,
+          100,
+          1000
+         ],
+         "move": -1
+        },
+        "CURR:AC": {
+         "set": "CURRent:AC:RANGe {value}",
+         "ask": "CURRent:AC:RANGe?",
+         "values": [
+          1,
+          3
+         ],
+         "move": -1
+        },
+        "CURR": {
+         "set": "CURRent:DC:RANGe {value}",
+         "ask": "CURRent:DC:RANGe?",
+         "values": [
+          0.01,
+          0.1,
+          1,
+          3
+         ],
+         "move": -1
+        },
+        "RES": {
+         "set": "RESistance:RANGe {value}",
+         "ask": "RESistance:RANGe?",
+         "values": [
+          100.0,
+          1000.0,
+          10000.0,
+          100000.0,
+          1000000.0,
+          10000000.0,
+          100000000.0
+         ],
+         "move": -1
+        },
+        "FRES": {
+         "set": "FRESistance:RANGe {value}",
+         "ask": "FRESistance:RANGe?",
+         "values": [
+          100.0,
+          1000.0,
+          10000.0,
+          100000.0,
+          1000000.0,
+          10000000.0,
+          100000000.0
+         ],
+         "move": -1
+        },
+        "FREQ": {
+         "set": "FREQuency:VOLTage:RANGe {value}",
+         "ask": "FREQuency:VOLTage:RANGe?",
+         "values": [
+          0.1,
+          1,
+          10,
+          100,
+          750
+         ],
+         "move": -1
+        },
+        "PER": {
+         "set": "PERiod:VOLTage:RANGe {value}",
+         "ask": "PERiod:VOLTage:RANGe?",
+         "values": [
+          0.1,
+          1,
+          10,
+          100,
+          750
+         ],
+         "move": -1
+        }
+       }
+      }
+     }
+    },
+    "RANGE/RATE": {
+     "keys": {
+      "SLOW": {
+       "by": "FUNCtion?",
+       "words": {
+        "VOLT": {
+         "send": "VOLTage:DC:NPLCycles 100",
+         "ask": "VOLTage:DC:NPLCycles?"
+        },
+        "CURR": {
+         "send": "CURRent:DC:NPLCycles 100",
+         "ask": "CURRent:DC:NPLCycles?"
+        },
+        "RES": {
+         "send": "RESistance:NPLCycles 100",
+         "ask": "RESistance:NPLCycles?"
+        },
+        "FRES": {
+         "send": "FRESistance:NPLCycles 100",
+         "ask": "FRESistance:NPLCycles?"
+        },
+        "VOLT:AC": {
+         "send": "DETector:BANDwidth 3",
+         "ask": "DETector:BANDwidth?"
+        },
+        "CURR:AC": {
+         "send": "DETector:BANDwidth 3",
+         "ask": "DETector:BANDwidth?"
+        },
+        "FREQ": {
+         "send": "FREQuency:APERture 1",
+         "ask": "FREQuency:APERture?"
+        },
+        "PER": {
+         "send": "PERiod:APERture 1",
+         "ask": "PERiod:APERture?"
+        }
+       }
+      },
+      "MEDIUM": {
+       "by": "FUNCtion?",
+       "words": {
+        "VOLT": {
+         "send": "VOLTage:DC:NPLCycles 10",
+         "ask": "VOLTage:DC:NPLCycles?"
+        },
+        "CURR": {
+         "send": "CURRent:DC:NPLCycles 10",
+         "ask": "CURRent:DC:NPLCycles?"
+        },
+        "RES": {
+         "send": "RESistance:NPLCycles 10",
+         "ask": "RESistance:NPLCycles?"
+        },
+        "FRES": {
+         "send": "FRESistance:NPLCycles 10",
+         "ask": "FRESistance:NPLCycles?"
+        },
+        "VOLT:AC": {
+         "send": "DETector:BANDwidth 20",
+         "ask": "DETector:BANDwidth?"
+        },
+        "CURR:AC": {
+         "send": "DETector:BANDwidth 20",
+         "ask": "DETector:BANDwidth?"
+        },
+        "FREQ": {
+         "send": "FREQuency:APERture 0.1",
+         "ask": "FREQuency:APERture?"
+        },
+        "PER": {
+         "send": "PERiod:APERture 0.1",
+         "ask": "PERiod:APERture?"
+        }
+       }
+      },
+      "FAST": {
+       "by": "FUNCtion?",
+       "words": {
+        "VOLT": {
+         "send": "VOLTage:DC:NPLCycles 1",
+         "ask": "VOLTage:DC:NPLCycles?"
+        },
+        "CURR": {
+         "send": "CURRent:DC:NPLCycles 1",
+         "ask": "CURRent:DC:NPLCycles?"
+        },
+        "RES": {
+         "send": "RESistance:NPLCycles 1",
+         "ask": "RESistance:NPLCycles?"
+        },
+        "FRES": {
+         "send": "FRESistance:NPLCycles 1",
+         "ask": "FRESistance:NPLCycles?"
+        },
+        "VOLT:AC": {
+         "send": "DETector:BANDwidth 200",
+         "ask": "DETector:BANDwidth?"
+        },
+        "CURR:AC": {
+         "send": "DETector:BANDwidth 200",
+         "ask": "DETector:BANDwidth?"
+        },
+        "FREQ": {
+         "send": "FREQuency:APERture 0.01",
+         "ask": "FREQuency:APERture?"
+        },
+        "PER": {
+         "send": "PERiod:APERture 0.01",
+         "ask": "PERiod:APERture?"
+        }
+       }
+      }
+     }
+    },
+    "MATH/READING": {
+     "ask": ":CALCulate:FUNCtion?;:CALCulate:STATe?",
+     "keys": {
+      "LIVE": "CALCulate:STATe OFF",
+      "NULL": "CALCulate:FUNCtion NULL;:CALCulate:STATe ON",
+      "MIN MAX": "CALCulate:FUNCtion AVERage;:CALCulate:STATe ON"
+     }
+    }
+   }
+  },
+  {
+   "models": [
+    "4263A"
+   ],
+   "controls": {
+    "MEASURE/PART": {
+     "ask": ":CALCulate1:FORMat?;:CALCulate2:FORMat?",
+     "keys": {
+      "L": {
+       "by": ":CALCulate1:FORMat?",
+       "words": {
+        "CP": ":SENSe:FUNCtion \"FADM\";:CALCulate1:FORMat LP",
+        "LP": ":SENSe:FUNCtion \"FADM\";:CALCulate1:FORMat LP",
+        "*": ":SENSe:FUNCtion \"FIMP\";:CALCulate1:FORMat LS"
+       }
+      },
+      "C": {
+       "by": ":CALCulate1:FORMat?",
+       "words": {
+        "CS": ":SENSe:FUNCtion \"FIMP\";:CALCulate1:FORMat CS",
+        "LS": ":SENSe:FUNCtion \"FIMP\";:CALCulate1:FORMat CS",
+        "*": ":SENSe:FUNCtion \"FADM\";:CALCulate1:FORMat CP"
+       }
+      },
+      "R": ":SENSe:FUNCtion \"FIMP\";:CALCulate1:FORMat REAL",
+      "Z": ":SENSe:FUNCtion \"FIMP\";:CALCulate1:FORMat MLIN"
+     }
+    },
+    "MEASURE/SECOND": {
+     "ask": ":CALCulate2:FORMat?",
+     "keys": {
+      "D": ":CALCulate2:FORMat D",
+      "Q": ":CALCulate2:FORMat Q",
+      "ESR": ":CALCulate2:FORMat REAL",
+      "θ": ":CALCulate2:FORMat PHASe"
+     }
+    },
+    "TEST SIGNAL/FREQUENCY": {
+     "ask": ":SOURce:FREQuency?",
+     "keys": {
+      "100 Hz": ":SOURce:FREQuency 100",
+      "120 Hz": ":SOURce:FREQuency 120",
+      "1 kHz": ":SOURce:FREQuency 1000",
+      "10 kHz": ":SOURce:FREQuency 10000",
+      "100 kHz": ":SOURce:FREQuency 100000"
+     }
+    },
+    "LEVEL/VOLTS": {
+     "ask": ":SOURce:VOLTage?",
+     "keys": {
+      "0.3 V": ":SOURce:VOLTage 0.3",
+      "0.6 V": ":SOURce:VOLTage 0.6",
+      "1 V": ":SOURce:VOLTage 1"
+     }
+    },
+    "LEVEL/BIAS/DC BIAS": {
+     "set": ":SOURce:VOLTage:OFFSet {value};:SOURce:VOLTage:OFFSet:STATe ON",
+     "ask": ":SOURce:VOLTage:OFFSet?",
+     "minimum": 0,
+     "maximum": 2,
+     "step": {
+      "list": [
+       0,
+       1.5,
+       2
+      ]
+     },
+     "unit": "V"
+    },
+    "MODEL/CIRCUIT": {
+     "ask": ":CALCulate1:FORMat?;:CALCulate2:FORMat?",
+     "keys": {
+      "SERIES": {
+       "by": ":CALCulate1:FORMat?",
+       "words": {
+        "L": ":SENSe:FUNCtion \"FIMP\";:CALCulate1:FORMat LS",
+        "C": ":SENSe:FUNCtion \"FIMP\";:CALCulate1:FORMat CS"
+       }
+      },
+      "PARALLEL": {
+       "by": ":CALCulate1:FORMat?",
+       "words": {
+        "L": ":SENSe:FUNCtion \"FADM\";:CALCulate1:FORMat LP",
+        "C": ":SENSe:FUNCtion \"FADM\";:CALCulate1:FORMat CP"
+       }
+      }
+     }
+    },
+    "MODEL/CALIBRATE": {
+     "ask": ":SENSe:FUNCtion?",
+     "confirm": "THIS REPLACES THE CORRECTION THE METER KEEPS",
+     "keys": {
+      "OPEN": ":SENSe:CORRection:COLLect STANdard1",
+      "SHORT": ":SENSe:CORRection:COLLect STANdard2"
+     }
+    }
+   }
+  },
+  {
+   "models": [
+    "33220A"
+   ],
+   "controls": {
+    "WAVEFORM/SHAPE": {
+     "ask": "FUNCtion?;:FREQuency?;:VOLTage?;:VOLTage:OFFSet?",
+     "keys": {
+      "SINE": "FUNCtion SIN",
+      "SQUARE": "FUNCtion SQU",
+      "RAMP": "FUNCtion RAMP",
+      "PULSE": "FUNCtion PULS",
+      "NOISE": "FUNCtion NOIS",
+      "DC": "FUNCtion DC",
+      "ARB": "FUNCtion USER"
+     }
+    },
+    "FREQUENCY/SET/FREQUENCY": {
+     "set": "FREQuency {value}",
+     "ask": "FREQuency?",
+     "minimum": 1e-06,
+     "maximum": 20000000.0,
+     "step": {
+      "digit": 2
+     },
+     "unit": "Hz"
+    },
+    "FREQUENCY/PULSE/DUTY": {
+     "by": "FUNCtion?",
+     "words": {
+      "PULS": {
+       "set": "FUNCtion:PULSe:DCYCle {value}",
+       "ask": "FUNCtion:PULSe:DCYCle?",
+       "minimum": 0,
+       "maximum": 100,
+       "step": {
+        "by": 1
+       },
+       "unit": "%"
+      },
+      "*": {
+       "set": "FUNCtion:SQUare:DCYCle {value}",
+       "ask": "FUNCtion:SQUare:DCYCle?",
+       "minimum": 20,
+       "maximum": 80,
+       "step": {
+        "by": 1
+       },
+       "unit": "%"
+      }
+     }
+    },
+    "LEVEL/SET/AMPLITUDE": {
+     "set": "VOLTage {value}",
+     "ask": "VOLTage?",
+     "minimum": 0.01,
+     "maximum": 20,
+     "step": {
+      "digit": 2
+     },
+     "unit": "V"
+    },
+    "LEVEL/SET/OFFSET": {
+     "set": "VOLTage:OFFSet {value}",
+     "ask": "VOLTage:OFFSet?",
+     "minimum": -10,
+     "maximum": 10,
+     "step": {
+      "by": 0.05
+     },
+     "unit": "V"
+    },
+    "LEVEL/LOAD": {
+     "ask": "OUTPut:LOAD?;:VOLTage?;:VOLTage:OFFSet?",
+     "keys": {
+      "50 Ω": "OUTPut:LOAD 50",
+      "HIGH Z": "OUTPut:LOAD INFinity"
+     }
+    },
+    "MODULATION/TYPE": {
+     "ask": "AM:STATe?;:FM:STATe?;:PM:STATe?;:FSKey:STATe?;:PWM:STATe?",
+     "keys": {
+      "OFF": "AM:STATe OFF;:FM:STATe OFF;:PM:STATe OFF;:FSKey:STATe OFF;:PWM:STATe OFF",
+      "AM": "AM:STATe OFF;:FM:STATe OFF;:PM:STATe OFF;:FSKey:STATe OFF;:PWM:STATe OFF;:AM:STATe ON",
+      "FM": "AM:STATe OFF;:FM:STATe OFF;:PM:STATe OFF;:FSKey:STATe OFF;:PWM:STATe OFF;:FM:STATe ON",
+      "PM": "AM:STATe OFF;:FM:STATe OFF;:PM:STATe OFF;:FSKey:STATe OFF;:PWM:STATe OFF;:PM:STATe ON",
+      "FSK": "AM:STATe OFF;:FM:STATe OFF;:PM:STATe OFF;:FSKey:STATe OFF;:PWM:STATe OFF;:FSKey:STATe ON",
+      "PWM": "AM:STATe OFF;:FM:STATe OFF;:PM:STATe OFF;:FSKey:STATe OFF;:PWM:STATe OFF;:FUNCtion PULSe;:PWM:STATe ON"
+     }
+    },
+    "SWEEP BURST/MODE": {
+     "ask": "SWEep:STATe?;:BURSt:STATe?",
+     "keys": {
+      "CONTINUOUS": "SWEep:STATe OFF;:BURSt:STATe OFF",
+      "SWEEP": "BURSt:STATe OFF;:SWEep:STATe ON",
+      "BURST": "SWEep:STATe OFF;:BURSt:STATe ON"
+     }
+    },
+    "SWEEP BURST/TRIGGER": {
+     "ask": "TRIGger:SOURce?",
+     "keys": {
+      "INTERNAL": "TRIGger:SOURce IMMediate",
+      "EXTERNAL": "TRIGger:SOURce EXTernal",
+      "MANUAL": "TRIGger:SOURce BUS"
+     }
+    },
+    "OUTPUTS/CH 1": {
+     "ask": "OUTPut?",
+     "keys": {
+      "OFF": "OUTPut OFF",
+      "ON": "OUTPut ON"
+     }
+    }
+   }
+  },
+  {
+   "models": [
+    "33210A"
+   ],
+   "controls": {
+    "WAVEFORM/SHAPE": {
+     "ask": "FUNCtion?;:FREQuency?;:VOLTage?;:VOLTage:OFFSet?",
+     "keys": {
+      "SINE": "FUNCtion SIN",
+      "SQUARE": "FUNCtion SQU",
+      "RAMP": "FUNCtion RAMP",
+      "PULSE": "FUNCtion PULS",
+      "NOISE": "FUNCtion NOIS",
+      "DC": "FUNCtion DC",
+      "ARB": "FUNCtion USER"
+     }
+    },
+    "FREQUENCY/SET/FREQUENCY": {
+     "set": "FREQuency {value}",
+     "ask": "FREQuency?",
+     "minimum": 1e-06,
+     "maximum": 10000000.0,
+     "step": {
+      "digit": 2
+     },
+     "unit": "Hz"
+    },
+    "FREQUENCY/PULSE/DUTY": {
+     "by": "FUNCtion?",
+     "words": {
+      "PULS": {
+       "set": "FUNCtion:PULSe:DCYCle {value}",
+       "ask": "FUNCtion:PULSe:DCYCle?",
+       "minimum": 0,
+       "maximum": 100,
+       "step": {
+        "by": 1
+       },
+       "unit": "%"
+      },
+      "*": {
+       "set": "FUNCtion:SQUare:DCYCle {value}",
+       "ask": "FUNCtion:SQUare:DCYCle?",
+       "minimum": 20,
+       "maximum": 80,
+       "step": {
+        "by": 1
+       },
+       "unit": "%"
+      }
+     }
+    },
+    "LEVEL/SET/AMPLITUDE": {
+     "set": "VOLTage {value}",
+     "ask": "VOLTage?",
+     "minimum": 0.01,
+     "maximum": 20,
+     "step": {
+      "digit": 2
+     },
+     "unit": "V"
+    },
+    "LEVEL/SET/OFFSET": {
+     "set": "VOLTage:OFFSet {value}",
+     "ask": "VOLTage:OFFSet?",
+     "minimum": -10,
+     "maximum": 10,
+     "step": {
+      "by": 0.05
+     },
+     "unit": "V"
+    },
+    "LEVEL/LOAD": {
+     "ask": "OUTPut:LOAD?;:VOLTage?;:VOLTage:OFFSet?",
+     "keys": {
+      "50 Ω": "OUTPut:LOAD 50",
+      "HIGH Z": "OUTPut:LOAD INFinity"
+     }
+    },
+    "MODULATION/TYPE": {
+     "ask": "AM:STATe?;:FM:STATe?;:PWM:STATe?",
+     "keys": {
+      "OFF": "AM:STATe OFF;:FM:STATe OFF;:PWM:STATe OFF",
+      "AM": "AM:STATe OFF;:FM:STATe OFF;:PWM:STATe OFF;:AM:STATe ON",
+      "FM": "AM:STATe OFF;:FM:STATe OFF;:PWM:STATe OFF;:FM:STATe ON",
+      "PWM": "AM:STATe OFF;:FM:STATe OFF;:PWM:STATe OFF;:FUNCtion PULSe;:PWM:STATe ON"
+     }
+    },
+    "SWEEP BURST/MODE": {
+     "ask": "SWEep:STATe?;:BURSt:STATe?",
+     "keys": {
+      "CONTINUOUS": "SWEep:STATe OFF;:BURSt:STATe OFF",
+      "SWEEP": "BURSt:STATe OFF;:SWEep:STATe ON",
+      "BURST": "SWEep:STATe OFF;:BURSt:STATe ON"
+     }
+    },
+    "SWEEP BURST/TRIGGER": {
+     "ask": "TRIGger:SOURce?",
+     "keys": {
+      "INTERNAL": "TRIGger:SOURce IMMediate",
+      "EXTERNAL": "TRIGger:SOURce EXTernal",
+      "MANUAL": "TRIGger:SOURce BUS"
+     }
+    },
+    "OUTPUTS/CH 1": {
+     "ask": "OUTPut?",
+     "keys": {
+      "OFF": "OUTPut OFF",
+      "ON": "OUTPut ON"
+     }
+    }
+   }
+  }
+ ]
+}
