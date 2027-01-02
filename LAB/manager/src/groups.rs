@@ -92,9 +92,37 @@ fn message_of(name: &str, entry: &Value) -> Option<String> {
 /// after these two (`BWIDth:INTegration?`), and no clearing of the link or reset of the port brought it back.
 const ASK_ONLY: [(&str, &[&str]); 1] = [("N9340B", &["Attenuation", "Frequency_settings"])];
 
+/// The groups of a model's command file that the model does not answer: they are not offered or asked. Each one cost the
+/// three seconds of its silence and left an error and `-420,"Query UNTERMINATED"` in the instrument's error queue, at
+/// every snapshot. Found on two Agilent 54641D (firmware A.02.20) on 2027-01-02, by reading the error queue after each:
+/// the screen's picture (`-250`), the marker differences with the markers off (`-221`), the measurements that need an
+/// argument (`-109`), a misspelled header (`-113`), and the baud rate and speed of a trigger not in use (`-222`, `-310`).
+/// A 34401A forgets its reading when it is given back to its front panel, as it is after each question, so `FETCh?` alone
+/// never has one to give (`-230,"Data stale"`, on four meters).
+const NOT_ANSWERED: [(&str, &[&str]); 2] = [("34401A", &["Fetch_Existing"]), (
+    "54641D",
+    &[
+        "Get_Display_Data",
+        "Get_Marker_Xdelta",
+        "Get_X_Delta",
+        "Get_Y_Delta",
+        "Get_Measure_Tedge",
+        "Get_Measure_Tvalue",
+        "Get_Measure_Vtime",
+        "Get_Trigger_Iic_Trigger_Qualifier",
+        "Get_Trigger_Lin_Signal_Baudrate",
+        "Get_Trigger_Usb_Speed",
+    ],
+)];
+
+/// The groups that `table` names for `model`, if it names the model.
+fn named_for(table: &[(&str, &'static [&'static str])], model: &str) -> Option<&'static [&'static str]> {
+    table.iter().find(|(named, _)| model.trim().eq_ignore_ascii_case(named)).map(|(_, groups)| *groups)
+}
+
 /// Tells if `group` may be asked of `model`.
 fn may_ask(model: &str, group: &str) -> bool {
-    ASK_ONLY.iter().find(|(named, _)| model.trim().eq_ignore_ascii_case(named)).is_none_or(|(_, groups)| groups.contains(&group))
+    named_for(&ASK_ONLY, model).is_none_or(|groups| groups.contains(&group)) && !named_for(&NOT_ANSWERED, model).is_some_and(|groups| groups.contains(&group))
 }
 
 /// The NAB groups of `model`, the biggest first: name, description, the messages to send, and the names of the values.
@@ -152,6 +180,14 @@ mod tests {
         assert!(super::may_ask("N9340B", "Frequency_settings") && super::may_ask("n9340b ", "Attenuation"));
         assert!(!super::may_ask("N9340B", "Get_Bwidth_Integration"));
         assert!(super::may_ask("34401A", "Get_Func"));
+    }
+
+    #[test]
+    fn a_question_a_model_does_not_answer_is_not_asked_of_it() {
+        assert!(!super::may_ask("54641D", "Get_Display_Data") && !super::may_ask("54641d ", "Get_Trigger_Usb_Speed"));
+        assert!(super::may_ask("54641D", "waveform_1") && super::may_ask("54641D", "Get_Probe_Skew"));
+        assert!(super::may_ask("54622D", "Get_Display_Data"));
+        assert!(!super::may_ask("34401A", "Fetch_Existing") && super::may_ask("34401A", "Read_Next"));
     }
 
     #[test]

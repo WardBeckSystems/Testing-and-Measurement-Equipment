@@ -2,6 +2,7 @@
 //! to remote for each question and given back to its front panel after it. A port's line settings and the person's name
 //! for it are read from `aliases.ini`, the format of APK.plugin.protocol.SERIAL_COM.
 
+use std::collections::BTreeMap;
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
 use std::path::PathBuf;
@@ -64,8 +65,11 @@ impl Line {
     }
 }
 
-/// One conversation at a time on the serial lines.
-static TURN: Mutex<()> = Mutex::new(());
+/// One conversation at a time on the serial lines. It holds each line asked before, still open, by its path. Why: after a
+/// port was closed for two or three seconds, a 34401A did not answer about one first question in four, and put
+/// `-410,"Query INTERRUPTED"` in its error queue; with the port held open it answered each one (measured on three
+/// meters on 2027-01-02).
+static LINES: Mutex<BTreeMap<String, File>> = Mutex::new(BTreeMap::new());
 
 /// The serial ports of this computer, by their lasting names: (path, the number of the port behind it).
 pub fn ports() -> Vec<(String, u16)> {
@@ -118,8 +122,17 @@ fn read_line(line: &mut impl Read, milliseconds: u64) -> String {
 
 /// Asks `command` of the meter on `path`.
 pub fn ask(path: &str, command: &str, milliseconds: u64) -> Result<String, String> {
-    let _turn = TURN.lock().map_err(|_| "the serial lines are not free")?;
-    converse(&mut set_line(path)?, command, milliseconds)
+    let mut lines = LINES.lock().map_err(|_| "the serial lines are not free")?;
+    let line = hold(&mut lines, path, set_line(path))?;
+    converse(line, command, milliseconds)
+}
+
+/// Keeps the line just opened at `path` in place of the one held there, which closes only now, so that the port is never
+/// closed between two questions. A port that cannot be opened (its adapter was pulled out) is held no more.
+fn hold<'lines, Held>(lines: &'lines mut BTreeMap<String, Held>, path: &str, opened: Result<Held, String>) -> Result<&'lines mut Held, String> {
+    // `opened` is open already, so the earlier one may close here
+    lines.remove(path);
+    Ok(lines.entry(path.to_owned()).or_insert(opened?))
 }
 
 /// One question over an open line: the meter to remote, the question, its answer, the meter back to its front panel.
@@ -271,6 +284,18 @@ mod tests {
         assert_eq!(super::renamed("[port:usb:1:2:ABC1]\nbaud = 9600\n", PATH, "NEW"), "[port:usb:1:2:ABC1]\nalias = NEW\nbaud = 9600\n");
         let added = super::renamed("", "/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0", "BENCH");
         assert_eq!(super::value_of(&added, "/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0", "alias").as_deref(), Some("BENCH"));
+    }
+
+    #[test]
+    fn a_line_is_held_until_the_next_one_is_open_and_let_go_when_its_port_is_gone() {
+        let mut lines = std::collections::BTreeMap::new();
+        let (first, second) = (std::sync::Arc::new(1), std::sync::Arc::new(2));
+        super::hold(&mut lines, PATH, Ok(first.clone())).expect("held");
+        assert_eq!(std::sync::Arc::strong_count(&first), 2);
+        assert_eq!(super::hold(&mut lines, PATH, Ok(second.clone())).map(|line| **line), Ok(2));
+        assert_eq!((std::sync::Arc::strong_count(&first), std::sync::Arc::strong_count(&second)), (1, 2));
+        assert_eq!(super::hold(&mut lines, PATH, Err("pulled out".to_owned())), Err("pulled out".to_owned()));
+        assert!(lines.is_empty());
     }
 
     /// A meter that answers once it has been asked.
