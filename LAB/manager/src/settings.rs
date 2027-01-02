@@ -36,7 +36,7 @@ pub fn offered(model: &str) -> Value {
             "confirm": control["confirm"],
             "replay": control["replay"] != false,
         }),
-        None => json!({ "number": true, "unit": control["unit"], "replay": control["replay"] != false }),
+        None => json!({ "number": true, "unit": control["unit"], "minimum": control["minimum"], "maximum": control["maximum"], "replay": control["replay"] != false }),
     };
     controls(model).map(|controls| controls.iter().map(|(name, control)| (name.clone(), described(control))).collect::<Map<_, _>>()).unwrap_or_default().into()
 }
@@ -221,6 +221,18 @@ mod tests {
         assert!(centred.last().is_some_and(|message| message.starts_with(":FREQuency:CENTer 1.4852E9;")), "{centred:?}");
         let tuned = sent("33220A", &json!({ "control": "FREQUENCY/SET/FREQUENCY", "steps": 1 }), &[("FREQuency?", "+1.0000000000000E+03")]);
         assert_eq!(tuned.map(|heard| heard[1].clone()), Ok("FREQuency 1.1E3;:FREQuency?".to_owned()));
+    }
+
+    #[test]
+    fn an_analyzer_has_four_traces_and_four_markers() {
+        for place in 1..=4 {
+            let dropped = sent("N9340B", &json!({ "control": format!("MARKER/MARKER {place}/FREQUENCY"), "value": 606_300_000 }), &[]).expect("sent");
+            assert!(dropped[0].starts_with(&format!(":CALCulate:MARKer{place}:STATe ON;:CALCulate:MARKer{place}:X 6.063E8;")), "{dropped:?}");
+            let blank = sent("N9340B", &json!({ "control": format!("TRACE/TRACE {place}"), "key": "OFF" }), &[]).expect("sent");
+            assert!(blank[0].contains(&format!(":TRACe{place}:MODE BLANk;")), "{blank:?}");
+        }
+        // a page zooms inside these
+        assert_eq!(super::offered("N9340B")["FREQUENCY/TUNE/CENTER"]["maximum"], 3e9);
     }
 
     #[test]

@@ -296,6 +296,137 @@
       "CONTINUOUS": ":INITiate:CONTinuous ON",
       "SINGLE": ":INITiate:CONTinuous OFF;:INITiate:IMMediate"
      }
+    },
+    "BANDWIDTH/SWEEP": {
+     "ask": ":INITiate:CONTinuous?",
+     "keys": {
+      "CONTINUOUS": ":INITiate:CONTinuous ON",
+      "SINGLE": ":INITiate:CONTinuous OFF;:INITiate:IMMediate"
+     }
+    },
+    "TRACE/TRACE 1": {
+     "ask": ":TRACe1:MODE?;:SENSe:AVERage:TRACe1:STATe?",
+     "keys": {
+      "CLEAR": ":SENSe:AVERage:TRACe1:STATe OFF;:TRACe1:MODE WRITe",
+      "MAX HOLD": ":SENSe:AVERage:TRACe1:STATe OFF;:TRACe1:MODE MAXHold",
+      "MIN HOLD": ":SENSe:AVERage:TRACe1:STATe OFF;:TRACe1:MODE MINHold",
+      "AVERAGE": ":TRACe1:MODE WRITe;:SENSe:AVERage:TRACe1:STATe ON",
+      "OFF": ":SENSe:AVERage:TRACe1:STATe OFF;:TRACe1:MODE BLANk"
+     }
+    },
+    "MARKER/MARKER 1": {
+     "ask": ":CALCulate:MARKer1:MODE?;:CALCulate:MARKer1:X?;:CALCulate:MARKer1:Y?",
+     "keys": {
+      "NORMAL": ":CALCulate:MARKer1:MODE POSition",
+      "DELTA": ":CALCulate:MARKer1:MODE DELTa",
+      "PEAK": ":CALCulate:MARKer1:STATe ON;:CALCulate:MARKer1:MAXimum",
+      "OFF": ":CALCulate:MARKer1:MODE OFF"
+     }
+    },
+    "MARKER/MARKER 1/FREQUENCY": {
+     "set": ":CALCulate:MARKer1:STATe ON;:CALCulate:MARKer1:X {value}",
+     "ask": ":CALCulate:MARKer1:MODE?;:CALCulate:MARKer1:X?;:CALCulate:MARKer1:Y?",
+     "now": ":CALCulate:MARKer1:X?",
+     "step": {
+      "share": 0.01,
+      "of": ":FREQuency:SPAN?"
+     },
+     "minimum": 0,
+     "maximum": 3000000000.0,
+     "unit": "Hz"
+    },
+    "TRACE/TRACE 2": {
+     "ask": ":TRACe2:MODE?;:SENSe:AVERage:TRACe2:STATe?",
+     "keys": {
+      "CLEAR": ":SENSe:AVERage:TRACe2:STATe OFF;:TRACe2:MODE WRITe",
+      "MAX HOLD": ":SENSe:AVERage:TRACe2:STATe OFF;:TRACe2:MODE MAXHold",
+      "MIN HOLD": ":SENSe:AVERage:TRACe2:STATe OFF;:TRACe2:MODE MINHold",
+      "AVERAGE": ":TRACe2:MODE WRITe;:SENSe:AVERage:TRACe2:STATe ON",
+      "OFF": ":SENSe:AVERage:TRACe2:STATe OFF;:TRACe2:MODE BLANk"
+     }
+    },
+    "MARKER/MARKER 2": {
+     "ask": ":CALCulate:MARKer2:MODE?;:CALCulate:MARKer2:X?;:CALCulate:MARKer2:Y?",
+     "keys": {
+      "NORMAL": ":CALCulate:MARKer2:MODE POSition",
+      "DELTA": ":CALCulate:MARKer2:MODE DELTa",
+      "PEAK": ":CALCulate:MARKer2:STATe ON;:CALCulate:MARKer2:MAXimum",
+      "OFF": ":CALCulate:MARKer2:MODE OFF"
+     }
+    },
+    "MARKER/MARKER 2/FREQUENCY": {
+     "set": ":CALCulate:MARKer2:STATe ON;:CALCulate:MARKer2:X {value}",
+     "ask": ":CALCulate:MARKer2:MODE?;:CALCulate:MARKer2:X?;:CALCulate:MARKer2:Y?",
+     "now": ":CALCulate:MARKer2:X?",
+     "step": {
+      "share": 0.01,
+      "of": ":FREQuency:SPAN?"
+     },
+     "minimum": 0,
+     "maximum": 3000000000.0,
+     "unit": "Hz"
+    },
+    "TRACE/TRACE 3": {
+     "ask": ":TRACe3:MODE?;:SENSe:AVERage:TRACe3:STATe?",
+     "keys": {
+      "CLEAR": ":SENSe:AVERage:TRACe3:STATe OFF;:TRACe3:MODE WRITe",
+      "MAX HOLD": ":SENSe:AVERage:TRACe3:STATe OFF;:TRACe3:MODE MAXHold",
+      "MIN HOLD": ":SENSe:AVERage:TRACe3:STATe OFF;:TRACe3:MODE MINHold",
+      "AVERAGE": ":TRACe3:MODE WRITe;:SENSe:AVERage:TRACe3:STATe ON",
+      "OFF": ":SENSe:AVERage:TRACe3:STATe OFF;:TRACe3:MODE BLANk"
+     }
+    },
+    "MARKER/MARKER 3": {
+     "ask": ":CALCulate:MARKer3:MODE?;:CALCulate:MARKer3:X?;:CALCulate:MARKer3:Y?",
+     "keys": {
+      "NORMAL": ":CALCulate:MARKer3:MODE POSition",
+      "DELTA": ":CALCulate:MARKer3:MODE DELTa",
+      "PEAK": ":CALCulate:MARKer3:STATe ON;:CALCulate:MARKer3:MAXimum",
+      "OFF": ":CALCulate:MARKer3:MODE OFF"
+     }
+    },
+    "MARKER/MARKER 3/FREQUENCY": {
+     "set": ":CALCulate:MARKer3:STATe ON;:CALCulate:MARKer3:X {value}",
+     "ask": ":CALCulate:MARKer3:MODE?;:CALCulate:MARKer3:X?;:CALCulate:MARKer3:Y?",
+     "now": ":CALCulate:MARKer3:X?",
+     "step": {
+      "share": 0.01,
+      "of": ":FREQuency:SPAN?"
+     },
+     "minimum": 0,
+     "maximum": 3000000000.0,
+     "unit": "Hz"
+    },
+    "TRACE/TRACE 4": {
+     "ask": ":TRACe4:MODE?;:SENSe:AVERage:TRACe4:STATe?",
+     "keys": {
+      "CLEAR": ":SENSe:AVERage:TRACe4:STATe OFF;:TRACe4:MODE WRITe",
+      "MAX HOLD": ":SENSe:AVERage:TRACe4:STATe OFF;:TRACe4:MODE MAXHold",
+      "MIN HOLD": ":SENSe:AVERage:TRACe4:STATe OFF;:TRACe4:MODE MINHold",
+      "AVERAGE": ":TRACe4:MODE WRITe;:SENSe:AVERage:TRACe4:STATe ON",
+      "OFF": ":SENSe:AVERage:TRACe4:STATe OFF;:TRACe4:MODE BLANk"
+     }
+    },
+    "MARKER/MARKER 4": {
+     "ask": ":CALCulate:MARKer4:MODE?;:CALCulate:MARKer4:X?;:CALCulate:MARKer4:Y?",
+     "keys": {
+      "NORMAL": ":CALCulate:MARKer4:MODE POSition",
+      "DELTA": ":CALCulate:MARKer4:MODE DELTa",
+      "PEAK": ":CALCulate:MARKer4:STATe ON;:CALCulate:MARKer4:MAXimum",
+      "OFF": ":CALCulate:MARKer4:MODE OFF"
+     }
+    },
+    "MARKER/MARKER 4/FREQUENCY": {
+     "set": ":CALCulate:MARKer4:STATe ON;:CALCulate:MARKer4:X {value}",
+     "ask": ":CALCulate:MARKer4:MODE?;:CALCulate:MARKer4:X?;:CALCulate:MARKer4:Y?",
+     "now": ":CALCulate:MARKer4:X?",
+     "step": {
+      "share": 0.01,
+      "of": ":FREQuency:SPAN?"
+     },
+     "minimum": 0,
+     "maximum": 3000000000.0,
+     "unit": "Hz"
     }
    }
   },
