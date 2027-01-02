@@ -149,17 +149,46 @@ fn hold<Held>(place: &mut Option<Held>, opened: Result<Held, String>) -> Result<
 /// 100 power line cycles a reading takes over three seconds, the next one starts by itself, and the meter answered none of
 /// four questions; with this before the question it answered eleven of eleven (measured on 2027-01-02).
 const END_MEASUREMENT: &[u8] = b"\x03";
+/// The wait after `SYST:REM`, in milliseconds. Why: the meter must have taken it before its measurement is ended. With 100
+/// it lost the remote state, and refused each `READ?` with `+550,"Command not allowed in local"` and a beep.
+const REMOTE_MILLISECONDS: u64 = 400;
+/// A meter that answers a small question later than this is in a long measurement.
+const QUICK_MILLISECONDS: u128 = 1000;
+
+/// Tells if `command` starts a measurement, which a 34401A does only in remote.
+fn measures(command: &str) -> bool {
+    command.split(';').any(|part| ["READ", "MEAS", "INIT"].iter().any(|word| part.trim_start_matches([' ', ':']).to_ascii_uppercase().starts_with(word)))
+}
+
+fn say(line: &mut impl Write, words: &str) -> Result<(), String> {
+    line.write_all(format!("{words}\n").as_bytes()).map_err(|error| error.to_string())
+}
+
+/// Takes a meter that may be in a long measurement to remote, and stays there until the measurement is over. Why: such a
+/// meter takes `SYST:REM` only between two readings, and a `READ?` before that is lost or refused. A quick meter loses only
+/// the time of one small question.
+fn stay_remote(line: &mut (impl Read + Write), milliseconds: u64) -> Result<(), String> {
+    let asked = Instant::now();
+    say(line, "*OPC?")?;
+    read_line(line, milliseconds);
+    let taken = asked.elapsed();
+    if taken.as_millis() > QUICK_MILLISECONDS {
+        say(line, "SYST:REM")?;
+        thread::sleep(taken + Duration::from_millis(500));
+    }
+    Ok(())
+}
 
 /// One question over an open line: the meter to remote, its measurement ended, the question, its answer, the meter back to
 /// its front panel.
 fn converse(line: &mut (impl Read + Write), command: &str, milliseconds: u64) -> Result<String, String> {
-    fn say(line: &mut impl Write, words: &str) -> Result<(), String> {
-        line.write_all(format!("{words}\n").as_bytes()).map_err(|error| error.to_string())
-    }
     say(line, "SYST:REM")?;
-    thread::sleep(Duration::from_millis(100));
+    thread::sleep(Duration::from_millis(REMOTE_MILLISECONDS));
     line.write_all(END_MEASUREMENT).map_err(|error| error.to_string())?;
     thread::sleep(Duration::from_millis(300));
+    if measures(command) {
+        stay_remote(line, milliseconds)?;
+    }
     say(line, command)?;
     let answer = read_line(line, milliseconds);
     say(line, "SYST:LOC")?;
@@ -351,5 +380,45 @@ mod tests {
         assert_eq!(super::converse(&mut meter, "*IDN?", 500).as_deref(), Ok("HEWLETT-PACKARD,34401A,0,11-5-2"));
         assert_eq!(meter.heard, b"SYST:REM\n\x03*IDN?\nSYST:LOC\n");
         assert_eq!(super::converse(&mut Meter::default(), "VOLT?", 100), Err("no answer".to_owned()));
+    }
+
+    /// A meter in a long measurement: its first answer comes late.
+    #[derive(Default)]
+    struct SlowMeter {
+        heard: Vec<u8>,
+        answers: usize,
+    }
+
+    impl Read for SlowMeter {
+        fn read(&mut self, piece: &mut [u8]) -> std::io::Result<usize> {
+            if self.answers == 0 {
+                std::thread::sleep(std::time::Duration::from_millis(1100));
+            }
+            self.answers += 1;
+            piece[..2].copy_from_slice(b"1\n");
+            Ok(2)
+        }
+    }
+
+    impl Write for SlowMeter {
+        fn write(&mut self, piece: &[u8]) -> std::io::Result<usize> {
+            self.heard.extend_from_slice(piece);
+            Ok(piece.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_reading_waits_until_a_slow_meter_is_in_remote() {
+        let mut meter = SlowMeter::default();
+        assert_eq!(super::converse(&mut meter, "READ?", 3000).as_deref(), Ok("1"));
+        assert_eq!(meter.heard, b"SYST:REM\n\x03*OPC?\nSYST:REM\nREAD?\nSYST:LOC\n");
+        // a quick one is not taken to remote again, and a setting needs no small question
+        let mut quick = SlowMeter { answers: 1, ..Default::default() };
+        super::converse(&mut quick, ":MEASure:VOLTage?", 3000).expect("answered");
+        assert_eq!(quick.heard, b"SYST:REM\n\x03*OPC?\n:MEASure:VOLTage?\nSYST:LOC\n");
+        assert!(!super::measures("FUNCtion \"VOLT:DC\";:FUNCtion?") && super::measures("VOLT:RANG 1;:READ?"));
     }
 }
